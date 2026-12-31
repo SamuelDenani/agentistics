@@ -464,6 +464,23 @@ agentop workstream restore <ref>
 - `--json` prints the body [`/api/workstreams`](workstreams.md#the-doors) answers.
 - Run inside a managed session, the command is that session: the same refusals as its MCP tools.
 
+## `flow-policy`
+
+```bash
+agentop flow-policy [show] [--workstream <ref>] [--json]     # each value and the layer it came from
+agentop flow-policy set <director|coordinator|lead|worker> [--harness H] [--model M] [--effort E]
+agentop flow-policy set specialists <aipe|loopwright|none>
+agentop flow-policy set report <every-milestone|result|only-blocked>
+agentop flow-policy set max-sessions <n>
+agentop flow-policy unset <level|specialists|report|max-sessions>
+```
+
+The [flow policy](workstreams.md#flow-policy): global without `--workstream`, that workstream's own with
+it. `set <level>` replaces the level's whole choice. Only the person writes; from inside an agent
+session `set` and `unset` are refused.
+
+---
+
 ## `backup`
 
 ```bash

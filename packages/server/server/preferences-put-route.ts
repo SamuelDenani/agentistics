@@ -56,6 +56,8 @@ export async function handlePreferencesPut(
   // ENTREGA.GARANTIDA: `delivery.ownerProof` moves only through the owner's fresh proof (vault door), so a
   // whole-document PUT (the page echoes the document it read) can neither flip the mode nor erase it.
   delete body.delivery
+  // Only the person changes a flow policy, through its own door (`/api/flow-policy`), which can tell a session apart.
+  delete body.flowPolicy
   // METRICAS.CONSOLIDAR-SEMPRE: there is one metrics mode. Anything else is refused in a sentence, before a write
   // (a caller without host power gets the capability refusal below instead, like every host field).
   if (deps.localShell && body.archiveMode !== undefined && body.archiveMode !== 'consolidate') {
