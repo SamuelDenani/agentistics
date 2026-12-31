@@ -1,5 +1,15 @@
 /** workstream-parse.ts — PURE. `agentop workstream …` argv -> a typed command (`cli-workstream.ts` runs it). */
-import type { WorkstreamRequest } from './workstream-web'
+// The request types live here: a pure module must not import the door, which reaches the store.
+import type { WorkstreamInput } from '@agentistics/core'
+
+export type WorkstreamOpName = 'list' | 'show' | 'create' | 'edit' | 'archive' | 'restore'
+
+export interface WorkstreamRequest extends Partial<WorkstreamInput> {
+  op: WorkstreamOpName
+  ref?: string
+  /** `list`: archived ones too. */
+  all?: boolean
+}
 
 export type WorkstreamCommand =
   | { kind: 'run'; request: WorkstreamRequest; json: boolean }

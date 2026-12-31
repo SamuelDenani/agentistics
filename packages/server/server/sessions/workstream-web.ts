@@ -13,15 +13,7 @@ import {
 import { roleSenderFromBody } from './session-roles'
 import { currentLeaderId, type TeamRow } from './team-links'
 import { coordinatorHeld, mutateWorkstreams, newWorkstreamId, readWorkstreams, workstreamLeaders } from './workstream-store'
-
-export type WorkstreamOpName = 'list' | 'show' | 'create' | 'edit' | 'archive' | 'restore'
-
-export interface WorkstreamRequest extends Partial<WorkstreamInput> {
-  op: WorkstreamOpName
-  ref?: string
-  /** `list`: archived ones too. */
-  all?: boolean
-}
+import type { WorkstreamOpName, WorkstreamRequest } from './workstream-parse'
 
 export type WorkstreamRow = TeamRow & { label?: string | undefined; task?: string | undefined }
 
