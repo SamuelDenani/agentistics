@@ -136,3 +136,62 @@ export function patchFlowPolicy(current: unknown, patch: unknown): { ok: true; n
   }
   return { ok: true, next }
 }
+
+export interface LaunchChoice { model?: string; effort?: string }
+
+export interface LaunchNotice {
+  level: FlowLevel
+  layer: FlowLayer
+  field: 'model' | 'effort'
+  /** What the policy asked for. What is used instead is the CLI's own default. */
+  configured: string
+  used: 'cli-default'
+  /** `not-offered`: the CLI's own list lacks it. `not-supported`: the CLI has no such option or value. */
+  reason: 'not-offered' | 'other-harness' | 'not-supported'
+}
+
+export interface LaunchForLevelInput {
+  /** What the command states, or else what a hand-off inherits. It is never changed. */
+  explicit: LaunchChoice
+  policy?: { level: FlowLevel; choice: ModelChoice; layer: FlowLayer } | undefined
+  harness: string
+  /** The CLI's own model list. EMPTY proves nothing: the model is passed through. */
+  catalog: readonly { id: string; also?: string[] }[]
+  /** Whether this harness's CLI takes these options at all. Absent = it does. */
+  accepts?: (o: LaunchChoice) => boolean
+}
+
+/**
+ * The model and effort a session starts with: explicit (or inherited), then the policy of its level, then the
+ * CLI default. The policy never changes the harness and never makes a start fail: what it cannot apply is
+ * left to the CLI default and reported.
+ */
+export function launchForLevel({ explicit, policy, harness, catalog, accepts }: LaunchForLevelInput): LaunchChoice & { notices: LaunchNotice[] } {
+  const out: LaunchChoice & { notices: LaunchNotice[] } = {
+    ...(explicit.model ? { model: explicit.model } : {}),
+    ...(explicit.effort ? { effort: explicit.effort } : {}),
+    notices: [],
+  }
+  if (!policy) return out
+  const { choice, layer, level } = policy
+  const drop = (field: LaunchNotice['field'], configured: string, reason: LaunchNotice['reason']) =>
+    out.notices.push({ level, layer, field, configured, used: 'cli-default', reason })
+  const otherHarness = choice.harness !== undefined && choice.harness !== harness
+
+  const refusal = (field: LaunchNotice['field'], value: string): LaunchNotice['reason'] | undefined => {
+    if (otherHarness) return 'other-harness'
+    if (field === 'model' && catalog.length > 0 && !catalog.some(m => m.id === value || m.also?.includes(value))) return 'not-offered'
+    return accepts && !accepts({ [field]: value }) ? 'not-supported' : undefined
+  }
+  const fill = (field: LaunchNotice['field']) => {
+    const value = choice[field]
+    if (out[field] || !value) return
+    const reason = refusal(field, value)
+    if (reason) drop(field, value, reason)
+    else out[field] = value
+  }
+  fill('model')
+  // An effort belongs to the model it was chosen for.
+  if (choice.model === undefined || out.model === choice.model) fill('effort')
+  return out
+}

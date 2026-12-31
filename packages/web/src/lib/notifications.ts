@@ -610,6 +610,11 @@ export const NOTIFICATION_TEXT: Record<string, { pt: Localized; en: Localized }>
     pt: { title: 'Primeira mensagem não enviada', message: '{note}' },
     en: { title: 'First message not sent', message: '{note}' },
   },
+  // The wizard started a session, and a flow-policy choice could not be used; `{note}` is the server's sentence.
+  'sessions.launch_policy': {
+    pt: { title: 'Sessão iniciada no padrão da CLI', message: '{note}' },
+    en: { title: 'Session started on the CLI default', message: '{note}' },
+  },
   'sessions.native_unfiled': {
     pt: { title: 'Sessão não arquivada', message: '{note}' },
     en: { title: 'Session not filed', message: '{note}' },

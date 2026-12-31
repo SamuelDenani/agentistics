@@ -2150,6 +2150,8 @@ export interface SwitchAccountRequest {
 }
 
 export interface SpawnSessionResult {
+  /** A flow-policy choice that could not be used (the session started on the CLI default); `message` is localized. */
+  launchNotices?: Array<import('@agentistics/core').LaunchNotice & { message: string }>
   /** Applied configuration and incomplete steps; id remains valid when configuration failed. */
   configuration?: { ready: boolean; applied: string[]; pending: Array<{ item: string; reason: string }> }
   ok: boolean

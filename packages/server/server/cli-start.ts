@@ -2309,8 +2309,8 @@ export async function spawnManaged(req: {
   // otherwise comes back on the global default, so a Sonnet worker returned as Opus. Anything the
   // request states explicitly wins.
   const launch = req.resumeId ? inheritedLaunch(await withEffectiveModel(req.inherit), req.harness) : {}
-  const model = req.model ?? launch.model
-  const effort = req.effort ?? launch.effort
+  let model = req.model ?? launch.model
+  let effort = req.effort ?? launch.effort
   // Minted BEFORE the plan: the agentistics context tells the harness its own session id.
   const id = newSessionId()
   provisionNote({ id })
@@ -2349,6 +2349,22 @@ export async function spawnManaged(req: {
   const found = requesterRole === 'coordinator' && gate.role === 'leader' ? await workstreams.spawnWorkstream(undefined, req.parentSessionId) : undefined
   const workstream = found?.ok ? found.workstream : undefined
   const predecessorId = req.handoff ? req.parentSessionId : req.inherit?.id ?? req.switchFrom
+  // The flow policy of this level, for a NEW session only: a reopen, resume, fork or account switch is the same
+  // session moving on. A hand-off is new, and what it inherits is already in `model` and `effort`.
+  let launchNotices: SpawnSessionResult['launchNotices']
+  if (!(req.resumeId || req.inherit || req.forkOf || req.switchFrom || req.ownerSession)) {
+    const { launchAtLevel, launchNoticeText } = await import('./sessions/launch-level')
+    const chosen = await launchAtLevel({
+      prefs: await import('./preferences'), workstreams, registry: { readRegistry },
+      catalog: await import('./model-catalog'), planSpawn,
+    }, {
+      harness: req.harness, cwd: req.cwd, role: gate.role, explicit: { ...(model ? { model } : {}), ...(effort ? { effort } : {}) },
+      workstream, related: [predecessorId, req.parentSessionId], accountRoot,
+    })
+    model = chosen.model
+    effort = chosen.effort
+    if (chosen.notices.length) launchNotices = chosen.notices.map(n => ({ ...n, message: launchNoticeText(n, req.harness, lang === 'pt' ? 'pt' : 'en') }))
+  }
   const ctx = buildSpawnContext(await withPassagem(await withCustodyQueue(await withOwnerRequests({
       ...(await workstreams.workstreamBriefing(storedContextRole.role, { workstream, predecessorId }, backend)),
       ...(relay ? { handoffRelay: relay.section } : {}),
@@ -2571,13 +2587,16 @@ export async function spawnManaged(req: {
   // one-line status the shell prints, and a caller (the web UI, the wizard) that wants to say "this
   // is why the check was overridden" needs that sentence separate from "session X started".
   const overrideExtra = admittedWith ? { overridden: true as const, note: admittedWith } : {}
-  if (!req.attach) return { ok: true, id, message: s.sessStartedBg(name), ...overrideExtra }
+  const launchExtra = launchNotices ? { launchNotices } : {}
+  const said = (line: string) => [line, ...(launchNotices ?? []).map(n => n.message)].join(' ')
+  if (!req.attach) return { ok: true, id, message: said(s.sessStartedBg(name)), ...overrideExtra, ...launchExtra }
   return {
     ok: true,
     id,
-    message: s.sessStarted(name),
+    message: said(s.sessStarted(name)),
     ticket: { argv: backend.attachCommand(id), detachHint: await backend.detachHint(), label: name },
     ...overrideExtra,
+    ...launchExtra,
   }
 }
 

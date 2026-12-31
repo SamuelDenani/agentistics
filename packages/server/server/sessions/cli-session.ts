@@ -23,6 +23,7 @@ import { wrapText } from '@agentistics/tui/control/surface'
 import type { ControlHost } from '@agentistics/tui/control'
 import { parseSessionArgs, LS_DEFAULT, type BatchSpec, type SessionCommand } from './cli-parse'
 import { checkTopTier } from './top-tier-gate'
+import { launchAtLevel, launchNoticeText, type LaunchLevelDeps } from './launch-level'
 import { readHarnessDefaults } from './harness-defaults'
 import { cliStrings } from '../cli-i18n'
 import { resolveLang, type CliLang } from '../cli-lang'
@@ -664,6 +665,12 @@ async function startSession(
     context: await spawnAccountContext(asked ? [] : [cmd.harness]),
   })
   if (!account.ok) { console.error(await spawnRefusalText({ reason: account.reason, detail: account.detail, lang: lang === 'pt' ? 'pt' : 'en', agentCaller, harness: cmd.harness })); return 1 }
+  // The flow policy of this level fills what neither the command nor the hand-off stated.
+  const { notices, ...chosen } = await launchAtLevel(await launchLevelDeps(), {
+    harness: cmd.harness, cwd, role: wantedRole, explicit: launch, workstream,
+    related: [cmd.handoff ? parentSessionIdForPlan : undefined, parentSessionId], accountRoot: account.account?.root,
+  })
+  Object.assign(launch, chosen)
   const planned = planSpawn({
     harness: cmd.harness, cwd, prompt: cmd.prompt, model: launch.model, effort: launch.effort, mode: launch.mode,
     ...(logFile ? { logFile } : {}),
@@ -794,8 +801,9 @@ async function startSession(
     backendIds,
   })
 
+  for (const n of notices) console.error(launchNoticeText(n, cmd.harness, lang === 'pt' ? 'pt' : 'en'))
   if (cmd.background) {
-    if (cmd.json) console.log(JSON.stringify({ id, harness: cmd.harness, label: label ?? null, ...filingJson(filing), configuration }, null, 2))
+    if (cmd.json) console.log(JSON.stringify({ id, harness: cmd.harness, label: label ?? null, ...filingJson(filing), configuration, ...(notices.length ? { launchNotices: notices } : {}) }, null, 2))
     else {
       if (configuration.ready) console.log(`Started ${cmd.harness} session ${id}${label ? ` (${label})` : ''} in ${cwd}`)
       // Hermes is structured-only: attach would only print the refusal, so point at the web instead.
@@ -986,13 +994,25 @@ export async function batch(
     return 1
   }
 
+  // The flow policy of each level fills what its spec left out, before the cap below judges the models.
+  const levelDeps = await launchLevelDeps()
+  const filed = plans
+  const leveled = await Promise.all(cmd.specs.map((spec, i) => launchAtLevel(levelDeps, {
+    harness: spec.harness, cwd: filed[i]!.cwd, role: gates[i]?.ok ? gates[i].role : undefined,
+    explicit: { ...(spec.model ? { model: spec.model } : {}), ...(spec.effort ? { effort: spec.effort } : {}) },
+    related: [callerId],
+  })))
+  const specs = cmd.specs.map((spec, i) => {
+    const { notices: _, ...chosen } = leveled[i]!
+    return { ...spec, ...chosen }
+  })
   // The memory GATE, for the WHOLE batch — `requested` is every session it asks for, and a batch
   // is admitted or refused as a UNIT (see `spawn-admission.ts`'s docstring on `fits`: half a batch
   // is a plan nobody approved). Refused BEFORE the task book is even touched, so a refused batch
   // creates no task, no attempt, and spawns nothing.
   // FLUXO.AVISOS 5: the whole batch counts together against the top-tier cap, refused as a unit like the memory gate.
   if (await checkTopTier(
-    await Promise.all(cmd.specs.map(async (spec, i) => ({
+    await Promise.all(specs.map(async (spec, i) => ({
       harness: spec.harness,
       model: spec.model ?? (await readHarnessDefaults(spec.harness).catch(() => undefined))?.model,
       role: (gates[i] as { role?: string } | undefined)?.role ?? spec.role,
@@ -1027,7 +1047,7 @@ export async function batch(
   const accountContext = await spawnAccountContext([...new Set(cmd.specs.filter(sp => !sp.account).map(sp => sp.harness))])
 
   const filingJsons: Array<ReturnType<typeof filingJson>> = []
-  for (const [index, spec] of cmd.specs.entries()) {
+  for (const [index, spec] of specs.entries()) {
     const filing = plans[index]!
     for (const w of filing.warnings) if (w !== 'no_folder') console.error(WARNING_TEXT[w])
     const cwd = filing.cwd
@@ -1152,7 +1172,9 @@ export async function batch(
       harness: spec.harness,
       backendIds,
     })
-    started.push({ id, harness: spec.harness, cwd, filing: filingJsons[filingJsons.length - 1]! })
+    const { notices } = leveled[index]!
+    for (const n of notices) console.error(launchNoticeText(n, spec.harness, lang === 'pt' ? 'pt' : 'en'))
+    started.push({ id, harness: spec.harness, cwd, filing: filingJsons[filingJsons.length - 1]!, ...(notices.length ? { launchNotices: notices } : {}) })
   }
 
   if (cmd.json) {
@@ -1164,6 +1186,14 @@ export async function batch(
     if (started.length > 0) console.log(`Attach to any with: agentop session attach <id>`)
   }
   return failed.length > 0 ? 1 : 0
+}
+
+/** The stores `launch-level.ts` reads: it imports none itself. */
+async function launchLevelDeps(): Promise<LaunchLevelDeps> {
+  return {
+    prefs: await import('../preferences'), workstreams: await import('./workstream-store'),
+    registry: { readRegistry }, catalog: await import('../model-catalog'), planSpawn,
+  }
 }
 
 /** `agentop session open "<task>"` — reopen every session of a task, detached. */
