@@ -138,6 +138,8 @@ describe('the lint: locks are taken only through withGuardLocks', () => {
       // pre-existing, unrelated files
       'plan-limits.ts', 'plan-history.ts', 'harness-accounts.ts', 'server-restart-io.ts', 'sessions/auto-switch-io.ts',
       'flows/owner-ledger.ts', 'sessions/session-roles.ts', 'sessions/registry.ts',
+      // locks workstreams.json only, never a book
+      'sessions/workstream-store.ts',
     ])
     expect(lockers.filter(f => !allowed.has(f))).toEqual([])
   })

@@ -992,6 +992,9 @@
   "server/server/sessions/session-roles.ts": [
     "raw-writer-helper"
   ],
+  "server/server/sessions/workstream-store.ts": [
+    "raw-writer-helper"
+  ],
   "server/server/sessions/session-surface-deps.ts": [
     "raw-writer-helper"
   ],
