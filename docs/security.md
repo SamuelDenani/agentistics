@@ -950,7 +950,7 @@ or invent them. It proves where the text was, not who pressed the keys:
   are the person's doors and add no header) writes turns that count as the person's. The same holds
   for a process that edits the transcript file.
 - What is excluded is what agentistics itself can recognise: a turn carrying a session, flow or
-  agentistics message header anywhere in it, system and harness notifications, and the opening prompt
+  agentistics message header anywhere in it, a stray context-block tag, system and harness notifications, and the opening prompt
   recorded when a proven session started this one.
 - A session started with a prompt and no proven parent (a direct API call, a server flow) has no such
   record, so its first turn reads as the person's.

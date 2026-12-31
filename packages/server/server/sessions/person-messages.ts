@@ -16,6 +16,8 @@ export const PERSON_MESSAGES_LIMIT = 20
 const READ_TURNS = 5000
 
 const CONTEXT_BLOCK = /^\s*<agentistics-context>[\s\S]*?<\/agentistics-context>\s*/
+/** Left after the block is stripped: text inside it closed it early, and the rest is not what the person typed. */
+const CONTEXT_TAG = /<\/?agentistics-context>/
 /** A header anywhere, not only first: a half-typed draft can end up in front of another session's message. */
 const HEADER_ANYWHERE = /\[from (?:session [^\s\]·<>]+|agentistics|flow [\p{L}\p{N}-]+) · [^\]\r\n]+\]/u
 /** Machine text that reaches the `user` role and that the hand-off classifier does not name. */
@@ -36,7 +38,7 @@ export function turnWords(text: string): string {
 function byPerson(turn: ChatTurn, words: string, origins: readonly PromptOrigin[]): boolean {
   if (turn.system || turn.pending || turn.shell) return false
   if (!isOwnerTurn({ role: 'user', text: words })) return false
-  if (HEADER_ANYWHERE.test(words) || MACHINE.test(words)) return false
+  if (HEADER_ANYWHERE.test(words) || MACHINE.test(words) || CONTEXT_TAG.test(words)) return false
   // The briefing that opened this session was written by the session that started it.
   return !origins.some(origin => promptOriginMatches(origin, words))
 }
