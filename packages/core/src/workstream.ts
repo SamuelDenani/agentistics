@@ -153,3 +153,23 @@ export function addLeader(doc: WorkstreamsDoc, ref: string, sessionId: string, n
     ? w
     : { ...w, leaderSessionIds: [...w.leaderSessionIds, sessionId], updatedAt: now }))
 }
+
+/** Every stored session id `isOld` matches becomes `newId`, coordinator or leader. The same document when none does. */
+export function swapSession(doc: WorkstreamsDoc, isOld: (id: string) => boolean, newId: string, now: string): WorkstreamsDoc {
+  const stale = (id: string): boolean => id !== newId && isOld(id)
+  let changed = false
+  const workstreams = doc.workstreams.map(w => {
+    const coordinator = !!w.coordinatorSessionId && stale(w.coordinatorSessionId)
+    const leader = w.leaderSessionIds.some(stale)
+    if (!coordinator && !leader) return w
+    changed = true
+    const { coordinatorStartingPid, ...rest } = w
+    return {
+      ...rest,
+      ...(coordinator ? { coordinatorSessionId: newId } : coordinatorStartingPid !== undefined ? { coordinatorStartingPid } : {}),
+      leaderSessionIds: leader ? [...new Set(w.leaderSessionIds.map(id => (stale(id) ? newId : id)))] : w.leaderSessionIds,
+      updatedAt: now,
+    }
+  })
+  return changed ? { ...doc, workstreams } : doc
+}

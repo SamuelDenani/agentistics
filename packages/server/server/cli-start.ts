@@ -2344,7 +2344,13 @@ export async function spawnManaged(req: {
   const relay = handoffParentRow
     ? await import('./sessions/handoff-relay-io').then(m => m.captureHandoffRelay(handoffParentRow)).catch(() => undefined)
     : undefined
+  // The workstream this session is born into (a coordinator's leader), or the one its predecessor was in.
+  const workstreams = await import('./sessions/workstream-store')
+  const found = requesterRole === 'coordinator' && gate.role === 'leader' ? await workstreams.spawnWorkstream(undefined, req.parentSessionId) : undefined
+  const workstream = found?.ok ? found.workstream : undefined
+  const predecessorId = req.handoff ? req.parentSessionId : req.inherit?.id ?? req.switchFrom
   const ctx = buildSpawnContext(await withPassagem(await withCustodyQueue(await withOwnerRequests({
+      ...(await workstreams.workstreamBriefing(storedContextRole.role, { workstream, predecessorId }, backend)),
       ...(relay ? { handoffRelay: relay.section } : {}),
       ...(req.handoff ? { handoffTakeover: true } : {}),
       ...(await resolveContextAway(away)),
@@ -2529,11 +2535,7 @@ export async function spawnManaged(req: {
     }
   }
   // A leader a coordinator opens through this door takes its workstream (`agentop session` does the same).
-  if (requesterRole === 'coordinator' && gate.role === 'leader') {
-    const { recordLeader, spawnWorkstream } = await import('./sessions/workstream-store')
-    const found = await spawnWorkstream(undefined, req.parentSessionId)
-    if (found.ok && found.workstream) await recordLeader(found.workstream.id, id)
-  }
+  if (workstream) await workstreams.recordLeader(workstream.id, id)
   if (handoffParentRow && inheritedRole !== 'worker' && !req.bookPassage) {
     // Link both rows, move the predecessor's whole team here, keep this leader at the root, retire the predecessor.
     await import('./sessions/team-links-io').then(m => m.completeLeaderHandoff(handoffParentRow.id, id, relay, handoffParentRow.handoffSeq)).catch(() => {})

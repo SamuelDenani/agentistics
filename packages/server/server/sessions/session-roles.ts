@@ -188,6 +188,8 @@ export interface RoleDeps {
   leaveTeam?: (rowId: string) => Promise<boolean>
   /** Write a retire request on the predecessor (`retire-runner.ts` carries it out). Absent = not wired. */
   requestRetire?: (predecessorId: string, successorId: string) => Promise<boolean>
+  /** Is `successorId` the workstream's coordinator that replaced `predecessorId`? Absent = not wired. */
+  replacesCoordinator?: (predecessorId: string, successorId: string) => Promise<boolean>
   /** What holds a session: the retire reply says when something live does. Absent = not wired. */
   holdOf?: (rowId: string) => Promise<HoldObservation>
   /**
@@ -209,7 +211,7 @@ export interface RoleRequest {
 
 export type RetireOutcome =
   | { ok: true; id: string; title: string; held?: { since: number; sentence: { en: string; pt: string } } | 'unknown' }
-  | { ok: false; code: 'not_own' | 'not_leader_target' | 'different_task' | 'not_live' | 'no_task' | 'self' | 'no_such_session' | 'not_wired' }
+  | { ok: false; code: 'not_own' | 'not_leader_target' | 'not_coordinator_target' | 'different_workstream' | 'different_task' | 'not_live' | 'no_task' | 'self' | 'no_such_session' | 'not_wired' }
   | { ok: false; code: 'dirty_worktrees'; reason: string; blocking: string[]; runId?: string }
 
 export type RoleReply =
@@ -329,7 +331,7 @@ export function roleOp(senderId: string | null, req: RoleRequest, deps: RoleDeps
     if (isOrchestratorRole(next) && deps.leaveTeam) await deps.leaveTeam(resolved.id).catch(() => false)
     let retire: RetireOutcome | undefined
     const wantRetire = req.retirePredecessor?.trim()
-    if (next === 'leader' && wantRetire) retire = await planPredecessorRetire(wantRetire, { own, senderId, resolved, rows, roles: state.roles, deps })
+    if ((next === 'leader' || next === 'coordinator') && wantRetire) retire = await planPredecessorRetire(wantRetire, { next, own, senderId, resolved, rows, roles: state.roles, deps })
     // The retired predecessor is no longer "another live leader"; a third one still is.
     const retiredId = retire?.ok ? retire.id : undefined
     // A successor inherits the predecessor's leadership (the retire plan already proved same task and a clean hand-off).
@@ -383,10 +385,13 @@ export function roleOp(senderId: string | null, req: RoleRequest, deps: RoleDeps
   })()
 }
 
-/** Honour `retirePredecessor`: only the caller's own session, declared leader, retiring a DIFFERENT live leader of the same task. */
+/**
+ * Honour `retirePredecessor`: only the caller's own session. A leader retires a DIFFERENT live leader of the
+ * same task; a coordinator, only the previous coordinator of its own workstream.
+ */
 async function planPredecessorRetire(
   ref: string,
-  c: { own: boolean; senderId: string | null; resolved: FleetRowForGroups; rows: readonly FleetRowForGroups[]; roles: Record<string, SessionRole>; deps: RoleDeps },
+  c: { next: 'leader' | 'coordinator'; own: boolean; senderId: string | null; resolved: FleetRowForGroups; rows: readonly FleetRowForGroups[]; roles: Record<string, SessionRole>; deps: RoleDeps },
 ): Promise<RetireOutcome> {
   if (!c.own || c.senderId === null) return { ok: false, code: 'not_own' }
   const r = resolveSessionForGroup(c.rows, ref)
@@ -394,12 +399,19 @@ async function planPredecessorRetire(
   const pred = r.session
   if (pred.id === c.resolved.id) return { ok: false, code: 'self' }
   if (!isLiveState(pred.state)) return { ok: false, code: 'not_live' }
-  if (roleOfRow(c.roles, pred) !== 'leader') return { ok: false, code: 'not_leader_target' }
-  const mine = await c.deps.taskOf?.(c.resolved.id).catch(() => undefined)
-  if (!mine) return { ok: false, code: 'no_task' }
-  if ((await c.deps.taskOf?.(pred.id).catch(() => undefined)) !== mine) return { ok: false, code: 'different_task' }
+  let mine: string | undefined
+  if (c.next === 'coordinator') {
+    if (roleOfRow(c.roles, pred) !== 'coordinator') return { ok: false, code: 'not_coordinator_target' }
+    if (!(await c.deps.replacesCoordinator?.(pred.id, c.resolved.id).catch(() => false))) return { ok: false, code: 'different_workstream' }
+    mine = await c.deps.taskOf?.(pred.id).catch(() => undefined) // usually none: a coordinator needs no task
+  } else {
+    if (roleOfRow(c.roles, pred) !== 'leader') return { ok: false, code: 'not_leader_target' }
+    mine = await c.deps.taskOf?.(c.resolved.id).catch(() => undefined)
+    if (!mine) return { ok: false, code: 'no_task' }
+    if ((await c.deps.taskOf?.(pred.id).catch(() => undefined)) !== mine) return { ok: false, code: 'different_task' }
+  }
   // FAIL CLOSED: a gate that throws keeps the predecessor (its work could not be shown saved).
-  const gate: HandoffGateAnswer = c.deps.handoffGate
+  const gate: HandoffGateAnswer = mine && c.deps.handoffGate
     ? await c.deps.handoffGate(mine).catch((e: unknown): HandoffGateAnswer => ({ ok: false, reason: `the hand-off gate failed: ${e instanceof Error ? e.message : String(e)}`, blocking: [] }))
     : { ok: true }
   if (!gate.ok) return { ok: false, code: 'dirty_worktrees', reason: gate.reason, blocking: gate.blocking, ...(gate.runId ? { runId: gate.runId } : {}) }
@@ -691,6 +703,7 @@ export async function defaultRoleDeps(): Promise<RoleDeps> {
     taskOf: async rowId => (await (await import('./registry')).readRegistry()).find(m => m.id === rowId)?.taskId,
     parentOf: async rowId => (await (await import('./registry')).readRegistry()).find(m => m.id === rowId)?.parentSessionId,
     leaveTeam: async rowId => (await import('./team-links-io')).leaveTeamAsLeader(rowId),
+    replacesCoordinator: async (predecessorId, successorId) => (await import('./workstream-store')).replacesCoordinator(predecessorId, successorId),
     requestRetire: async (predecessorId, successorId) => (await import('./team-links-io')).requestRetire(predecessorId, successorId),
     holdOf: async rowId => {
       const { probeHold } = await import('./hold-state')
