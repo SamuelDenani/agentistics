@@ -624,6 +624,8 @@ const ALWAYS: string[] = [
   // file and nothing regenerates it — and it was missing from the backup until
   // `backup-coverage.lint.test.ts` was written to make an undecided path impossible.
   '.agentistics/event-subscriptions.json',
+  // The workstreams: names, subjects and instructions a person wrote. Nothing regenerates them.
+  '.agentistics/workstreams.json',
   // Mobile device endpoints and public subscription keys are user configuration needed to restore push
   // delivery. The VAPID private signing key is separate and excluded above as sealed credential material.
   '.agentistics/mobile-push-subscriptions.json',
