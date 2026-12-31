@@ -437,6 +437,16 @@ Every `enabled` flag, verb label and refusal sentence arrives already decided fr
 resolves them through the same `sessionActions` the cockpit resolves every keypress against — the
 web holds no rule of its own about what a session may take.
 
+## Starting a coordinator
+
+**Start coordinator** on a channel (`/leadership/channels`) opens New session with the role and the
+workstream filled in: the type picker, the native harness and **Run on…** are not offered there. The
+request is `POST /api/fleet/new` with `role: "coordinator"` and `workstream: "<id|name>"`, judged by the
+same spawn gate as `agentop session --role coordinator`: only the person may (a body with a session
+proof or a `parent` is refused), an archived or unknown workstream is refused, and so is one that
+already has a live coordinator. The claim is made under the store's lock and given back when the start
+does not stay up. Refusals are shown in the dialog.
+
 ## Leader check-ins
 
 Settings → Sessions → **Leader check-ins** saves the enabled state, interval and checklist used when each new leader’s agenda is created, including after handoffs. Existing agendas keep their per-session choices; autonomous mode and quiet-round rules still apply.

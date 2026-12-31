@@ -25,6 +25,9 @@ instructions, one coordinator session at a time and the leaders it opened. The c
 
 ## The doors
 
+The screen is `/leadership/channels` ("Channels"), a door like the others: it reads and writes through
+`/api/workstreams`, and starts a coordinator through `/api/fleet/new` (see `docs/sessions-web.md`).
+
 One operation, `workstreamOp` (`server/sessions/workstream-web.ts`): list, show, create, edit,
 archive, restore. The route, the CLI and the MCP tools only translate to it.
 

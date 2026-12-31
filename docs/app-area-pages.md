@@ -18,14 +18,14 @@ Both pages read their labels from the area registry through `PageHeader`. Existi
 
 
 Leadership pages belong to Sessions: `/leadership` (leaders), `/leadership/checkins`,
-`/leadership/handoffs` and `/leadership/away`. Leaders use the shared fleet and role
+`/leadership/handoffs`, `/leadership/away` and `/leadership/channels`. Leaders use the shared fleet and role
 stores and the active-leaders filter. Their record cards show the task when known,
 state, elapsed time when known, and direct children resolved by managed or conversation
 identity. Loading, unavailable and stale fleet states never claim an empty fleet.
 
 These URLs remain unchanged for bookmarks and deep links. The desktop tree, rail, search and
 mobile sheet resolve them to Sessions; there is no separate top-level Leadership entry. Sessions
-lists the session workspace, followed by Leaders, Check-ins, Hand-offs and Autonomous mode. Clicking
+lists the session workspace, followed by Leaders, Check-ins, Hand-offs, Autonomous mode and Channels. Clicking
 the Sessions area header expands or collapses its list; the List subpage opens `/sessions`. On desktop,
 clicking a group icon in the collapsed menu expands the menu and opens that group's list without
 navigating or changing other groups' open state. Enter and Space do the same; focus and scrolling
@@ -47,6 +47,23 @@ sentence and no configuration controls. Autonomous mode composes the existing se
 switch, activation dialog, return confirmation and fleet impact. The top-bar away pill
 links to this page. Existing settings URLs remain usable. (The "summary of the autonomous
 mode" notification offer was removed on 2026-11-06 at the owner's request.)
+
+## Channels
+
+`/leadership/channels` is the screen of the workstreams (`docs/workstreams.md`); the label is Channels
+(pt-BR Canais), the code and the API say `workstream`. The list has one card per channel: name, subject,
+the coordinator's state, the number of live leaders and, when the coordinator or a live leader is waiting
+on a person, a "Needs you" pill. Tapping a card opens the coordinator's session; with none running it
+opens the detail. Archived channels are folded under the list.
+
+The detail is `?channel=<id>` on the same route: subject, instructions, repositories, coordinator and
+leaders, each opening its session, with ended leaders folded. Create and edit happen in a drawer, through
+`POST /api/workstreams[/:id]`. Archiving asks first; a refusal by live sessions lists them, each opening
+its session. No session is ended from this page.
+
+The page re-reads when the server says `workstreams` on `/api/events` (the file changed, whoever wrote
+it), on reconnect, and when a session starts or ends. Loading, unavailable and failed reads never claim
+there are no channels, and a stale fleet shows the state as unknown.
 
 ## Usage and activity presentation
 
