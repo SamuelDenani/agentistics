@@ -526,7 +526,8 @@ export async function start(
   }
   const verifiedCaller = parentSessionIdForPlan && (cmd.handoff || await callerHoldsIdentity(parentSessionIdForPlan)) ? parentSessionIdForPlan : undefined
   const parentRowForRole = cmd.handoff && parentSessionIdForPlan ? (await readRegistry().catch(() => [] as ManagedSession[])).find(m => m.id === parentSessionIdForPlan) : undefined
-  const handoffKeepsRole = cmd.handoff && (await storedRoleFor([parentRowForRole?.conversationId, parentSessionIdForPlan])) === 'worker'
+  const predecessorRole = cmd.handoff ? await storedRoleFor([parentRowForRole?.conversationId, parentSessionIdForPlan]) : undefined
+  const handoffKeepsRole = cmd.handoff && predecessorRole === 'worker'
   const filing = await planSpawnFilingSafe({
     harness: cmd.harness,
     liveIds: await liveIdsOf(backend),
@@ -579,7 +580,8 @@ export async function start(
     harness: cmd.harness,
     ...(cmd.role ? { role: cmd.role } : {}),
     ...(cmd.label && hasRolePrefix(cmd.label) ? { leaderPrefix: true } : {}),
-    ...(handoffKeepsRole ? { inheritedRole: 'worker' as const } : {}),
+    // A coordinator's successor is a coordinator (it still takes over as a root, unlike a worker's).
+    ...(handoffKeepsRole || predecessorRole === 'coordinator' ? { inheritedRole: predecessorRole } : {}),
     ...(parentSessionId ? { parentId: parentSessionId } : {}),
     ...(filing.taskId ? { taskId: filing.taskId } : {}),
     ...(filing.subtaskId ? { subtaskId: filing.subtaskId } : {}),

@@ -11,7 +11,7 @@
 
 import { flowLines } from '../briefing-flow'
 export { flowLines }
-import { awayActive, awayBriefingLines, HARNESS_ORDER, leaderRulesText, roleLine, type AwayState } from '@agentistics/core'
+import { awayActive, awayBriefingLines, HARNESS_ORDER, coordinatorRulesText, leaderRulesText, roleLine, type AwayState, type SessionRole } from '@agentistics/core'
 import { HANDOFF_TAKEOVER_LINE } from './handoff-template'
 import { briefingText, PLAN_LIMITS_TOOL } from '../briefing'
 
@@ -36,7 +36,7 @@ export interface ContextInput {
   /** Specification/design skills installed for this session's harness. Phase 2 may store the role. */
   specSkills?: readonly string[]
   /** The stored role (`session-roles.ts`); absent = the session decides from the request. */
-  role?: 'leader' | 'worker'
+  role?: SessionRole
   /** The sidebar folder this session sits in (path) and its sibling folders, when it was filed at spawn. */
   folder?: { path: string; siblings: readonly string[]; /** A top-level folder: its `siblings` are its sub-folders. */ top?: boolean }
   lang?: ContextLang
@@ -163,6 +163,7 @@ export function contextText(i: ContextInput): string {
   const now = i.now ?? Date.now()
   const away = awayActive(i.away, now)
   const worker = i.role === 'worker'
+  const coordinator = i.role === 'coordinator'
   // A brief exists when the person gave one or a leader started this session (it passes the spec in the prompt).
   const hasBrief = i.hasBrief ?? !!i.parentId
   const planLimits = i.toolNames?.includes(PLAN_LIMITS_TOOL) === true
@@ -177,21 +178,32 @@ export function contextText(i: ContextInput): string {
     `- Sessions: ${TOOL_GROUPS.Sessions.join(', ')} — list, message another session, notify the user, organise sidebar folders, and read or (leaders) set autonomous mode.`,
     ...(i.browser ? [BROWSER_RULE_LINE[i.lang ?? 'en']] : []),
     METRICS_DASHBOARDS_LINE,
-    briefingText(i.lang ?? 'en', { planLimitsAvailable: planLimits && !worker, away }),
+    briefingText(i.lang ?? 'en', { planLimitsAvailable: planLimits && !worker && !coordinator, away }),
     ...(i.packsBriefing ? [i.packsBriefing[i.lang === 'pt' ? 'pt' : 'en']] : []),
     roleLine(i.role),
     // The leader's mandatory rules, once; a session with no role yet may become leader and gets them up front.
-    ...(planLimits && !worker ? [i.role === 'leader' ? leaderRulesText() : `If you are or become the leader. ${leaderRulesText()}`] : []),
+    ...(coordinator ? [coordinatorRulesText()] : planLimits && !worker ? [i.role === 'leader' ? leaderRulesText() : `If you are or become the leader. ${leaderRulesText()}`] : []),
     ...awayBriefingLines(i.away, i.role, now, { planLimitsInBriefing: planLimits, ruleInBriefing: true, lang: i.lang }),
     ...flowLines(i.lang ?? 'en', i.role, !!i.taskId),
   ]
-  if (i.role !== 'worker') {
-    lines.push('Becoming leader: call agentistics_session_role with role "leader" — it stores the role and renames this session to "[ LEADER ] - <title>" (or "[ LÍDER ] - <title>" in a Portuguese UI) for you, keeping the user\'s title. Do not rename it by hand. If you started the session, pick the title. If you replace another live leader on your task, pass its id as `retirePredecessor` so the server closes it once its current turn ends (within 10 minutes at most).')
-    const how = '`agentop session <harness> --bg --cwd <dir> --name "<title>" --folder "<folder>" -p "<request>"` or `agentop session batch --task "<task>" --folder "<folder>" …` (`agentop session folders` lists them; omitted task, folder and approval mode inherit from a verified parent). Workers inherit the parent task, folder and approval mode, but need their own subtask when applicable. For leader succession run `agentop session <harness> --handoff --bg -p "Read the hand-off file and take over"` from inside the old leader (it keeps your model and approval mode unless you pass `--model`/`--mode`, e.g. `--mode no-questions`); a leader prefix alone does not transfer its state. File each opened session on its subtask and in the task\'s folder. ' + SESSION_VERB_LINE
-    lines.push(away
-      ? `Opening workers is pre-authorised within the autonomous-mode limits above (no per-session approval): ${how}`
-      : `Open other sessions only after the user explicitly approves: ${how}`)
-    lines.push(`Model/harness balance: use the strongest model for design, coordination, and hard bugs; a mid model for clearly scoped implementation; a light model for probes/screenshots; QA must use a different model from the author. ${away || i.usageRulesSaved ? "Respect the user's saved usage rules." : "No usage rules are saved yet: before proposing sessions, ask the user once what plans, quotas, and preferences they allow."}`)
+  switch (i.role) {
+    case 'worker': break
+    case 'coordinator': {
+      const gate = away ? 'Opening leaders is pre-authorised within the autonomous-mode limits above (no per-session approval)' : 'Open leaders only after the user explicitly approves'
+      lines.push(`${gate}: \`agentop session <harness> --role leader --bg --cwd <dir> --name "<title>" --folder "<folder>" -p "<request>"\`. ${SESSION_VERB_LINE}`)
+      break
+    }
+    case 'leader':
+    case undefined: {
+      lines.push('Becoming leader: call agentistics_session_role with role "leader" — it stores the role and renames this session to "[ LEADER ] - <title>" (or "[ LÍDER ] - <title>" in a Portuguese UI) for you, keeping the user\'s title. Do not rename it by hand. If you started the session, pick the title. If you replace another live leader on your task, pass its id as `retirePredecessor` so the server closes it once its current turn ends (within 10 minutes at most).')
+      const how = '`agentop session <harness> --bg --cwd <dir> --name "<title>" --folder "<folder>" -p "<request>"` or `agentop session batch --task "<task>" --folder "<folder>" …` (`agentop session folders` lists them; omitted task, folder and approval mode inherit from a verified parent). Workers inherit the parent task, folder and approval mode, but need their own subtask when applicable. For leader succession run `agentop session <harness> --handoff --bg -p "Read the hand-off file and take over"` from inside the old leader (it keeps your model and approval mode unless you pass `--model`/`--mode`, e.g. `--mode no-questions`); a leader prefix alone does not transfer its state. File each opened session on its subtask and in the task\'s folder. ' + SESSION_VERB_LINE
+      lines.push(away
+        ? `Opening workers is pre-authorised within the autonomous-mode limits above (no per-session approval): ${how}`
+        : `Open other sessions only after the user explicitly approves: ${how}`)
+      lines.push(`Model/harness balance: use the strongest model for design, coordination, and hard bugs; a mid model for clearly scoped implementation; a light model for probes/screenshots; QA must use a different model from the author. ${away || i.usageRulesSaved ? "Respect the user's saved usage rules." : "No usage rules are saved yet: before proposing sessions, ask the user once what plans, quotas, and preferences they allow."}`)
+      break
+    }
+    default: i.role satisfies never
   }
   if (away || hasBrief) {
     lines.push('Specification skills: do not ask about or start one; follow the brief and decide within it (a leader starting a worker passes the specification path or text in the prompt).')
@@ -212,7 +224,7 @@ export function contextText(i: ContextInput): string {
   } else {
     lines.push('This session is not linked to a task. Follow flow step "Task" above unless this is a quick question.')
   }
-  if (i.folder && !worker) lines.push(`Your sidebar folder: ${i.folder.path}${i.folder.siblings.length > 0 ? `. ${i.folder.top ? 'Sub-folders' : 'Sibling folders'}: ${i.folder.siblings.join(', ')}` : ''}. Workers you open go in the matching folder.`)
+  if (i.folder && !worker) lines.push(`Your sidebar folder: ${i.folder.path}${i.folder.siblings.length > 0 ? `. ${i.folder.top ? 'Sub-folders' : 'Sibling folders'}: ${i.folder.siblings.join(', ')}` : ''}. ${coordinator ? 'Leaders' : 'Workers'} you open go in the matching folder.`)
   else if (i.folder) lines.push(`Your sidebar folder: ${i.folder.path}.`)
   if (i.parentId) {
     lines.push(

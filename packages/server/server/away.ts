@@ -7,7 +7,7 @@
  * stored role is `leader` (the MCP door). A worker is refused — it would be switching off the very
  * instruction that tells it not to ask the owner. Spec: agentistics-workspace/leader/specs/away-mode-spec.md
  */
-import { AWAY_OFF, awayActive, awayEffective, awayLiveNotice, awayScheduleEdge, normalizeAwayInput, normalizeAwayNotice, parseAwayState, redactSecrets, sessionAwayState, type AwayEdge, type AwayInputError, type AwayState } from '@agentistics/core'
+import { AWAY_OFF, awayActive, awayEffective, awayLiveNotice, awayScheduleEdge, normalizeAwayInput, normalizeAwayNotice, parseAwayState, redactSecrets, sessionAwayState, type AwayEdge, type AwayInputError, type AwayState, type SessionRole } from '@agentistics/core'
 import { sessionRunning } from '@agentistics/tui/control/session-dimensions'
 
 export interface AwayView { state: AwayState; active: boolean; activeSessions?: number; cooldownMs?: number }
@@ -25,7 +25,7 @@ export interface AwayDeps {
   write: (state: AwayState) => Promise<void>
   /** Resolves a `session` proof to the managed id it proves, or null. */
   verify: (id: unknown, token: unknown) => Promise<string | null>
-  roleOf: (managedId: string) => Promise<'leader' | 'worker' | undefined>
+  roleOf: (managedId: string) => Promise<SessionRole | undefined>
   now: () => number
   /** Raises the owner-facing notification (bell + Nay toast, persisted). */
   notify?: (text: string, from: string) => void
@@ -48,7 +48,7 @@ export function awaySessionRunning(row: AwaySessionRow): boolean {
 
 export interface LiveAwayDeps {
   rows: () => Promise<readonly AwaySessionRow[]>
-  roleOf: (managedId: string, conversationId?: string) => Promise<'leader' | 'worker' | undefined>
+  roleOf: (managedId: string, conversationId?: string) => Promise<SessionRole | undefined>
   /** Type the text into a running session through the composer's send path. */
   prompt: (id: string, text: string) => Promise<{ ok: boolean }>
   planLimitsInBriefing?: boolean
@@ -61,7 +61,7 @@ export interface LiveAwayDeps {
 export const AWAY_QUIET_MS = 45_000
 export const AWAY_COOLDOWN_MS = 5 * 60_000
 interface PendingAway {
-  before: AwayState | null; after: AwayState | null; role: 'leader' | 'worker' | undefined
+  before: AwayState | null; after: AwayState | null; role: SessionRole | undefined
   send: (text: string) => Promise<{ ok: boolean; gone?: boolean }>; quietAt: number; planLimits: boolean
   /** Only this session's own flag changed: the notice says "for this session". */
   perSession?: boolean
@@ -343,7 +343,7 @@ export type SessionAwayReply =
 export interface SessionAwayDeps {
   read: () => Promise<unknown>
   verify: AwayDeps['verify']
-  roleOf: (managedIdOrConversation: string) => Promise<'leader' | 'worker' | undefined>
+  roleOf: (managedIdOrConversation: string) => Promise<SessionRole | undefined>
   /** Registry and fleet rows, including resolved activity and delivery liveness. */
   rows: () => Promise<readonly AwaySessionRow[]>
   patch: (id: string, away: boolean) => Promise<void>

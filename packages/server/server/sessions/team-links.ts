@@ -1,3 +1,4 @@
+import { isOrchestratorRole, type SessionRole } from '@agentistics/core'
 /**
  * team-links.ts — PURE. Which leader's TEAM a session belongs to, and how that link moves.
  *
@@ -54,10 +55,10 @@ export function namesParent(row: TeamRow, leader: Pick<TeamRow, 'id' | 'conversa
  * the link the caller resolved. The ONE decision every spawn path routes through.
  */
 export function spawnParentLink<L extends { parentSessionId?: string; parentConversationId?: string }>(
-  role: 'leader' | 'worker' | undefined,
+  role: SessionRole | undefined,
   link: L,
 ): Partial<L> {
-  if (role === 'leader') return {}
+  if (isOrchestratorRole(role)) return {}
   return link
 }
 
@@ -217,10 +218,10 @@ export function planTeamMove(
  */
 export function rootIfLeader<R extends { parentSessionId?: string | undefined; parentConversationId?: string | undefined }>(
   row: R,
-  role: 'leader' | 'worker' | undefined,
+  role: SessionRole | undefined,
   preserveParent = false,
 ): R {
-  if (preserveParent || role !== 'leader' || (!row.parentSessionId && !row.parentConversationId)) return row
+  if (preserveParent || !isOrchestratorRole(role) || (!row.parentSessionId && !row.parentConversationId)) return row
   const { parentSessionId: _s, parentConversationId: _c, ...rest } = row
   return rest as R
 }

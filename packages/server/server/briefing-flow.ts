@@ -2,9 +2,11 @@
 // installed briefing (briefing.ts), so a session started outside agentistics follows the same steps.
 // Pure. No double quotes in the text: it travels through JSON-serialised spawn plans.
 // TODO(engine): native sessions (/api/runtime/sessions) do not receive this flow; the engine leader owns that path.
+import type { SessionRole } from '@agentistics/core'
+
 export type FlowLang = 'en' | 'pt'
 
-export function flowLines(lang: FlowLang, role?: 'leader' | 'worker', hasTask = false): string[] {
+export function flowLines(lang: FlowLang, role?: SessionRole, hasTask = false): string[] {
   const pt = lang === 'pt'
   const steps: string[] = []
   // CHAT.TAREFA-ALTERNAR: the owner's composer switch files a request without asking for priority or due date;

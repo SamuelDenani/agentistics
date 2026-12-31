@@ -23,7 +23,7 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
-  isLiveState, isSessionRole, normalizeGitRemote, isSessionRoleRequest, parseRoleOrigin, resolveSessionForGroup, roleChangeNote, roleBrief, roleLine, sessionIdentityKey, stripRolePrefix, titleForRole,
+  isLiveState, isOrchestratorRole, isSessionRole, normalizeGitRemote, isSessionRoleRequest, parseRoleOrigin, resolveSessionForGroup, roleChangeNote, roleBrief, roleLine, sessionIdentityKey, stripRolePrefix, titleForRole,
   type HarnessId, type RoleLang, type RoleOrigin, type SessionRole,
 } from '@agentistics/core'
 import type { FleetRowForGroups } from './session-groups-web'
@@ -150,6 +150,11 @@ export function migrateLegacyRoles(doc: RolesDoc, legacy: unknown): RolesDoc {
 /** The stored role of a row: by conversation key first, then by managed id. */
 export function roleOfRow(roles: Record<string, SessionRole>, row: { id: string; conversationId?: string | undefined }): SessionRole | undefined {
   return roles[sessionIdentityKey(row)] ?? roles[row.id]
+}
+
+/** The managed ids of the rows the Live board counts as leaders. */
+export function leaderIdsOf(roles: Record<string, SessionRole>, rows: readonly { id: string; conversationId?: string | undefined }[]): Set<string> {
+  return new Set(rows.filter(r => roleOfRow(roles, r) === 'leader').map(r => r.id))
 }
 
 /** Who set the stored role of a row; an entry written before origins existed was the person's. */
@@ -320,8 +325,8 @@ export function roleOp(senderId: string | null, req: RoleRequest, deps: RoleDeps
     if (state.kind !== 'change') return state.reply
 
     const { base, next, changed } = state
-    // A leader sits at the ROOT with the other leaders, never as another leader's worker.
-    if (next === 'leader' && deps.leaveTeam) await deps.leaveTeam(resolved.id).catch(() => false)
+    // A leader or coordinator sits at the ROOT, never as another leader's worker.
+    if (isOrchestratorRole(next) && deps.leaveTeam) await deps.leaveTeam(resolved.id).catch(() => false)
     let retire: RetireOutcome | undefined
     const wantRetire = req.retirePredecessor?.trim()
     if (next === 'leader' && wantRetire) retire = await planPredecessorRetire(wantRetire, { own, senderId, resolved, rows, roles: state.roles, deps })

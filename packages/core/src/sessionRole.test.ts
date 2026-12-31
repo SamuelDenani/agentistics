@@ -66,3 +66,20 @@ describe('role origin', () => {
     expect(parseRoleOrigin(null)).toBeUndefined()
   })
 })
+
+describe('coordinator', () => {
+  test('is a stored role with its own line and rules, and none of the leader rules', async () => {
+    const { isSessionRole, isSessionRoleRequest, isOrchestratorRole, missingCoordinatorItems, missingLeaderItems, COORDINATOR_RULE_ITEMS, LEADER_RULE_ITEMS } = await import('./sessionRole')
+    expect([isSessionRole('coordinator'), isSessionRoleRequest('coordinator'), isOrchestratorRole('coordinator'), isOrchestratorRole('worker')]).toEqual([true, true, true, false])
+    expect(roleLine('coordinator')).toContain('COORDINATOR')
+    expect(missingCoordinatorItems(roleChangeNote('coordinator'))).toEqual([])
+    expect(missingLeaderItems(roleBrief('coordinator'))).toHaveLength(LEADER_RULE_ITEMS.length)
+    // Pinned: dropping a rule from the list would otherwise keep every delivery check green.
+    expect(COORDINATOR_RULE_ITEMS.map(i => i.id)).toEqual(['one-leader', 'no-implement', 'no-subagent', 'approve-spec', 'approval-author', 'handback'])
+    for (const i of COORDINATOR_RULE_ITEMS) expect(i.text).not.toMatch(/["\n]/)
+  })
+  test('wears no title prefix and loses a leader one', () => {
+    expect(titleForRole('[ LÍDER ] - Motor', 'coordinator', 'pt')).toBe('Motor')
+    expect(titleForRole('Motor', 'coordinator', 'en')).toBe('Motor')
+  })
+})

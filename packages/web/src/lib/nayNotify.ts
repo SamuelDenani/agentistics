@@ -12,6 +12,7 @@
  * A notification never approves anything by itself: nothing in this module produces an action, and
  * the card's approve control only lists the options the SERVER read off the session's screen.
  */
+import type { SessionRole } from '@agentistics/core'
 import { modelDisplay } from './modelDisplay'
 import { hasLeaderTitle } from './sessionDisplayTitle'
 
@@ -67,7 +68,7 @@ export function alertKey(kind: NayAlertKind, sessionId: string, sinceMs: number)
 /** Whether the card wears the leader's crown before the (prefix-stripped) name — the same rule the session
  *  tab applies (`SessionTabStrip`'s `RoleIcon`): the recorded role, else a `[ LÍDER ] - ` title. Stripping
  *  the prefix must not take the role with it. */
-export function alertShowsLeader(name: string, role: 'leader' | 'worker' | undefined): boolean {
+export function alertShowsLeader(name: string, role: SessionRole | undefined): boolean {
   return role ? role === 'leader' : hasLeaderTitle(name)
 }
 

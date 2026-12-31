@@ -82,6 +82,18 @@ There are **38 tools** (`packages/mcp/agentistics-mcp.ts`, the `TOOLS` array). B
 Each tool's own `description` (what `tools/list` returns) is the authoritative contract; the
 sections below document the ones whose shapes are stable.
 
+### Session roles
+
+A session's stored role is `leader`, `worker` or `coordinator` (`session-roles.json`; `auto` clears it).
+
+A **coordinator** runs a whole request through leaders: one per front, never implementing and never opening a
+worker. Its briefing carries its own mandatory rules (`COORDINATOR_RULE_ITEMS`) instead of the leader's, it wears
+no title prefix, and it is **not** a leader anywhere: not on the Live board, not in check-ins, not for the
+top-tier cap, not for any leader-only action. Like a leader it sits at the root of the team tree, and its hand-off
+successor is a coordinator too.
+
+`POST /api/session-roles` accepts `coordinator`. The MCP tool and `agentop session --role` do not offer it yet.
+
 ### What the MCP cannot do — read this before relying on it
 
 - **It has no gate of its own.** Every tool runs on the first call, including the destructive ones

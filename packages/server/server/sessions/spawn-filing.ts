@@ -32,8 +32,7 @@
 
 import {
   groupOfSession, normalizeGitRemote, repoShortName, resolveFolderRef, sessionIdentityKey,
-  type SessionUserGroup, type SessionUserGroupsValue,
-} from '@agentistics/core'
+  type SessionUserGroup, type SessionUserGroupsValue, type SessionRole } from '@agentistics/core'
 import type { Subtask, Task, TaskBook } from './task-model'
 import type { ManagedSession } from './types'
 import { isFinishedFolder } from './finished-folder'
@@ -61,11 +60,11 @@ export interface FilingInput {
    * exempt; `undefined` is a PERSON or an unknown caller — the web/TUI wizard, a plain
    * `agentop session claude` — and is held to neither (spec rule 6: no parent leaves the role alone).
    */
-  role?: 'worker' | 'leader' | undefined
+  role?: SessionRole | undefined
   /** Task id or exact title. */
   taskRef?: string
   harness?: string | undefined
-  callerRole?: 'worker' | 'leader' | undefined
+  callerRole?: SessionRole | undefined
   /** Subtask id or exact title. */
   subtaskRef?: string
   /** Explicit `--folder`: id, exact name or "Parent/Child". */
@@ -135,7 +134,7 @@ export type FilingPlan = {
   /** An explicit cwd in ANOTHER repository (same org, or --force) than the task's: that repo's `org/repo`. */
   crossRepo?: string
   /** Absent for a person / unknown caller. */
-  role?: 'worker' | 'leader'
+  role?: SessionRole
   warnings: FilingWarning[]
 } | { ok: false; code: FilingRefusal; detail: string; candidates?: string[] }
 
@@ -311,7 +310,7 @@ function checkoutsFor(input: FilingInput, want: RepoId): string[] {
   return [...out].slice(0, 10)
 }
 
-function resolveCwd(input: FilingInput, role: 'worker' | 'leader' | undefined, task: Task | undefined, inheritedTask: boolean): { cwd: string; source: CwdSource; shared?: true; inheritedRepoMismatch?: true; crossRepo?: string; ownerMoved?: true } | Refusal {
+function resolveCwd(input: FilingInput, role: SessionRole | undefined, task: Task | undefined, inheritedTask: boolean): { cwd: string; source: CwdSource; shared?: true; inheritedRepoMismatch?: true; crossRepo?: string; ownerMoved?: true } | Refusal {
   const explicit = clean(input.cwd)
   const fromPred = !explicit && input.handoffOf ? input.handoffOf.cwd : undefined
   const cwd = explicit ?? fromPred ?? input.callerCwd
@@ -424,7 +423,7 @@ function fromPredecessor(r: Refusal, pred: ManagedSession | undefined, task: boo
 
 export function planFiling(input: FilingInput): FilingPlan {
   const pred = input.handoffOf
-  const role: 'worker' | 'leader' | undefined = pred && !input.handoffKeepsRole ? 'leader' : input.role
+  const role: SessionRole | undefined = pred && !input.handoffKeepsRole ? 'leader' : input.role
   const explicitTask = clean(input.taskRef)
   const explicitSub = clean(input.subtaskRef)
   // A hand-off inherits the predecessor's filing unless one was named outright. A SUBTASK named
