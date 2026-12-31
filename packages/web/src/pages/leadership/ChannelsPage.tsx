@@ -94,7 +94,7 @@ export function ChannelsContent({ lang, list, rows, selectedId, unavailable = fa
   const active = list.filter(w => !w.archivedAt)
   const archived = list.filter(w => w.archivedAt)
   const selected = selectedId ? list.find(w => w.id === selectedId) : undefined
-  const open = (m: WorkstreamMember) => onOpenSession(rowOf(rows, m)?.id ?? m.id)
+  const openMember = (m: WorkstreamMember) => onOpenSession(rowOf(rows, m)?.id ?? m.id)
   const running = (w: WorkstreamView) => w.coordinator && !w.coordinator.ended ? w.coordinator : undefined
 
   if (selected) {
@@ -103,7 +103,7 @@ export function ChannelsContent({ lang, list, rows, selectedId, unavailable = fa
       const name = stripRolePrefix(row?.title ?? m.title ?? m.id)
       return <li key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <Button style={{ minHeight: 44, width: isMobile ? '100%' : undefined, whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'left' }}
-          aria-label={pt ? `Abrir ${name}` : `Open ${name}`} onClick={() => open(m)}>{name}</Button>
+          aria-label={pt ? `Abrir ${name}` : `Open ${name}`} onClick={() => openMember(m)}>{name}</Button>
         <Pill tone={!m.ended && row && needsOwner(row) ? 'warn' : !m.ended && row?.state === 'working' ? 'ok' : 'neutral'}>
           {m.ended ? (pt ? 'Encerrada' : 'Ended') : fleetUnknown || !row ? (pt ? 'Estado desconhecido' : 'State unknown') : row.stateLabel}
         </Pill>
@@ -150,7 +150,7 @@ export function ChannelsContent({ lang, list, rows, selectedId, unavailable = fa
     const coordinator = running(w)
     const needs = !w.archivedAt && !fleetUnknown && needsPerson(w, rows)
     return <RecordCard key={w.id} fieldLayout="stacked" title={w.name}
-      onClick={() => coordinator ? open(coordinator) : onSelect(w.id)}
+      onClick={() => coordinator ? openMember(coordinator) : onSelect(w.id)}
       badge={needs ? <Pill tone="warn">{pt ? 'Precisa de você' : 'Needs you'}</Pill> : undefined}
       fields={[
         ...(w.subject ? [{ label: pt ? 'Assunto' : 'Subject', value: w.subject }] : []),
@@ -162,7 +162,7 @@ export function ChannelsContent({ lang, list, rows, selectedId, unavailable = fa
       actions={<>
         <RecordCardAction label={pt ? `Detalhes de ${w.name}` : `Details of ${w.name}`} onClick={() => onSelect(w.id)}>{pt ? 'Detalhes' : 'Details'}</RecordCardAction>
         {w.archivedAt ? <RecordCardAction write label={pt ? `Restaurar ${w.name}` : `Restore ${w.name}`} onClick={() => onRestore(w)}>{pt ? 'Restaurar' : 'Restore'}</RecordCardAction>
-          : coordinator ? <RecordCardAction label={pt ? `Abrir o coordenador de ${w.name}` : `Open the coordinator of ${w.name}`} onClick={() => open(coordinator)}>{pt ? 'Abrir coordenador' : 'Open coordinator'}</RecordCardAction>
+          : coordinator ? <RecordCardAction label={pt ? `Abrir o coordenador de ${w.name}` : `Open the coordinator of ${w.name}`} onClick={() => openMember(coordinator)}>{pt ? 'Abrir coordenador' : 'Open coordinator'}</RecordCardAction>
           : <RecordCardAction write label={pt ? `Iniciar coordenador de ${w.name}` : `Start the coordinator of ${w.name}`} onClick={() => onStart(w)}>{pt ? 'Iniciar coordenador' : 'Start coordinator'}</RecordCardAction>}
       </>} />
   }
