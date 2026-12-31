@@ -11,6 +11,7 @@ import { __setSessionBackendForTest } from './index'
 import { resetHarnessAvailability } from './harness-available'
 import { ensureSpawnRole, storedRoleFor } from './session-roles'
 import { decideSessionRole, sessaoComPapelHostOp, type SpawnDoor, type SpawnFacts } from './spawn-gate'
+import { readPersonRequests, writePersonRequests } from './workstream-request-store'
 import { coordinatorHeld, mutateWorkstreams, newWorkstreamId, readWorkstreams } from './workstream-store'
 import { addSubtask, createTask, listTasks } from './task-web'
 import { createControlHost } from '../cli-start'
@@ -184,6 +185,21 @@ describe('agentop session: the coordinator', () => {
     expect(parseSessionArgs(['batch', '--task', 't', '--role', 'coordinator', '--session', 'claude: a'])).toMatchObject({ kind: 'error' })
     expect(parseSessionArgs(['batch', '--task', 't', '--workstream', 'w', '--session', 'claude: a'])).toMatchObject({ kind: 'error' })
     expect(parseSessionArgs(['claude', '--handoff', '--workstream', 'w'])).toMatchObject({ kind: 'error' })
+  })
+
+  test('a hand-off successor is briefed with a result nobody was there to receive, and it closes', async () => {
+    const leader = await session('kept-lead', 'leader')
+    const at = new Date().toISOString()
+    await writePersonRequests(list => [...list, {
+      id: 'rq-kept', ref: 'om-kept', text: 'ship it', at, conversationId: 'conv-kept-lead', from: leader, fromRole: 'leader',
+      to: 'kept-work', createdAt: at, updatedAt: at, state: 'returned',
+      result: { id: 'rs-kept', text: 'all of it is done', from: 'kept-work', at, attempts: [] },
+    }])
+    let argv: string[] = []
+    const r = await run(one('--handoff'), leader, { ...backend(), spawn: async (s: { id: string; argv: string[] }) => { argv = s.argv; hosted.add(s.id) } } as unknown as SessionBackend)
+    expect(r.result).toBe(0)
+    expect(argv.join('\n')).toContain('[from session kept-work · handback · result rs-kept]\nResult of request rq-kept (reference om-kept).\nall of it is done')
+    expect((await readPersonRequests(AGENTISTICS_DATA_DIR)).doc.requests.find(q => q.id === 'rq-kept')!.state).toBe('closed')
   })
 
   test('refusals start nothing: no registry row, role or board task', async () => {

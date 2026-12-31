@@ -2248,7 +2248,7 @@ async function handleRequestInner(req: Request, server: Server<WSData>): Promise
     // SESSION → SESSION MESSAGES — `agentistics_session_message` (`sessions/session-message.ts`). The sender
     // must PROVE it is a session (the MCP sends id + HMAC, `session-proof.ts`); unverified is refused.
     if (url.pathname === '/api/session-message' && req.method === 'POST') {
-      const body = await req.json().catch(() => ({})) as { to?: unknown; kind?: unknown; body?: unknown; awaiting?: unknown; ref?: unknown; note?: unknown; session?: { id?: unknown; token?: unknown } }
+      const body = await req.json().catch(() => ({})) as { to?: unknown; kind?: unknown; body?: unknown; awaiting?: unknown; ref?: unknown; note?: unknown; requestId?: unknown; session?: { id?: unknown; token?: unknown } }
       const { verifySessionIdentity } = await import('./sessions/session-identity')
       const sender = body.session ? await verifySessionIdentity(body.session.id, body.session.token) : null
       const { sendSessionMessage, defaultMessageDeps, answerWithinDeadline, SESSION_MESSAGE_DEADLINE_MS } = await import('./sessions/session-message')
@@ -2259,6 +2259,7 @@ async function handleRequestInner(req: Request, server: Server<WSData>): Promise
         ...(body.awaiting !== undefined && body.awaiting !== null ? { awaiting: body.awaiting as string } : {}),
         ...(typeof body.ref === 'string' ? { ref: body.ref } : {}),
         ...(typeof body.note === 'string' ? { note: body.note } : {}),
+        ...(typeof body.requestId === 'string' ? { requestId: body.requestId } : {}),
       }, await defaultMessageDeps()))
       if (answer.status === 504) console.warn(`[sessions] session message to ${String(body.to ?? '')} did not finish in ${SESSION_MESSAGE_DEADLINE_MS} ms`)
       return json(answer.body, answer.status)
