@@ -38,7 +38,7 @@ import { emptyReason, renderSessionTable, resolveWidth, waitingOnReader } from '
 import { SPAWN_SPECS, planSpawn } from './spawn-spec'
 import { spawnCapabilities } from './codex-capabilities'
 import { readHarnessVersion } from './harness-version'
-import { spawnGate, UNPROVEN_SESSION, verifyBornRole } from './spawn-gate'
+import { spawnGate, UNPROVEN_SESSION, verifyBornRole, type SpawnFacts } from './spawn-gate'
 import { buildSpawnContext, pendingContextFor, parentLinkOf, resolveContextAway, resolveContextBrowser, resolveContextParent, resolveContextRole, resolveContextTask, resolveContextTaskByRef, resolveAutonomousMode, resolveSpawnAwayFor, withOwnerRequests, withCustodyQueue, withPassagem, writeContextFile } from './spawn-context'
 import { rulesFor } from './attention-rules'
 // The harness half of a rename. Shared with the cockpit's Rename verb — see `rename.ts`.
@@ -79,7 +79,8 @@ import { spawnDeath } from './spawn-check'
 import { reportFreshSpawn } from './spawn-report'
 import { readHarnessAgents } from './harness-agents-io'
 import { planTakeover, type TakeoverRefusal } from './takeover'
-import { applyRoleTitle, deliverStoredRole, ensureSpawnRole, markRoleDelivered, rekeyStoredRole, spawnRoleOriginFor, storedRoleFor } from './session-roles'
+import { applyRoleTitle, deliverStoredRole, ensureSpawnRole, markRoleDelivered, rekeyStoredRole, requesterRoleFact, spawnRoleOriginFor, storedRoleFor } from './session-roles'
+import { claimCoordinator, recordLeader, spawnWorkstream, workstreamHasCoordinator } from './workstream-store'
 import { ensureClaudeProjectTrusted } from './claude-trust'
 import type { BackendInitialPrompt, BackendSpawn, ManagedSession, SessionBackend, SpawnPlan, SpawnPlanError } from './types'
 import { structuredOnlyNotice } from './spawn-error'
@@ -111,7 +112,7 @@ const STARTABLE: HarnessId[] = HARNESS_ORDER.filter(h => SPAWN_SPECS[h] !== null
 const USAGE = `Usage:
   agentop session <harness> --on <machine> [--cwd <path>] [--mode plan|ask|accept-edits|bypass]
                                   Create a Cloud browser confirmation request; nothing starts here.
-  agentop session <harness> [-p "prompt"] [--bg] [--model <id>] [--effort <level>] [--mode <default|accept-edits|plan|no-questions>] [--cwd <path>] [--name "label"] [--notify on|off] [--folder <folder>] [--task <id|title>] [--subtask <id|title>] [--shared-cwd] [--away|--no-away] [--handoff] [--account <acc_…>] [--force]
+  agentop session <harness> [-p "prompt"] [--bg] [--model <id>] [--effort <level>] [--mode <default|accept-edits|plan|no-questions>] [--cwd <path>] [--name "label"] [--notify on|off] [--folder <folder>] [--task <id|title>] [--subtask <id|title>] [--shared-cwd] [--away|--no-away] [--handoff] [--account <acc_…>] [--role leader|worker|coordinator] [--workstream <ref>] [--force]
   agentop session ls     [--all] [--group ${GROUPINGS.join('|')}] [--json]
   agentop session list
   agentop session attach <id|name>
@@ -165,6 +166,11 @@ const USAGE = `Usage:
   "Parent/Child" path (case-insensitive). An unknown or ambiguous ref is refused before anything
   starts and lists the candidates — a folder is never created for you. \`kill --folder\` ends the
   session and moves it (e.g. to "…/Finalizadas") in one step. \`folders\` prints the tree to pick from.
+
+  \`--role coordinator --workstream <ref>\` starts the coordinator of a workstream (id, exact name or
+  unique id prefix). Only the person starts one, and a workstream has one live coordinator. A
+  coordinator opens leaders only: what it starts with no \`--role\` is a leader, in its workstream.
+  \`--workstream\` also goes with \`--role leader\`.
 
   \`--handoff\` (from inside a leader) starts that leader's SUCCESSOR: the same folder, pin position, title,
   check-in agenda, leader role, autonomous mode and last-answer relay the web hand-off gives. Refused without a
@@ -487,10 +493,20 @@ export async function recoverCallerFromTree(backend: SessionBackend, env: Record
  */
 const HANDOFF_NOT_MADE = 'The hand-off was NOT made and nothing was inherited. Retry WITH --handoff once the cause is fixed — a spawn without it does not inherit the pin, folder, check-in agenda, mute or launch flags.'
 
+/** A coordinator claim not yet turned into a running session. */
+interface Born { release?: (() => Promise<void>) | undefined; settle?: () => Promise<void> }
+
 export async function start(
   cmd: Extract<SessionCommand, { kind: 'start' }>,
   backend: SessionBackend,
-  deps: {
+  deps: StartDeps = {},
+): Promise<number> {
+  const born: Born = {}
+  // Every way out that is not a running session gives the workstream back.
+  try { return await startSession(cmd, backend, deps, born) } finally { await born.release?.() }
+}
+
+type StartDeps = {
     provesCaller?: (id: string) => Promise<boolean>
     /** DSL.TIPO-SESSAO spawn gate; tests inject it. Default: `spawnGate` (engine `portao-de-spawn`, else op 1 here). */
     spawnGate?: typeof spawnGate
@@ -498,7 +514,13 @@ export async function start(
     handoffGate?: (taskId: string) => Promise<import('./session-roles').HandoffGateAnswer>
     /** How long a healthy spawn is watched before it counts as up (`SETTLE_MS`). Tests shorten it. */
     settleMs?: number
-  } = {},
+}
+
+async function startSession(
+  cmd: Extract<SessionCommand, { kind: 'start' }>,
+  backend: SessionBackend,
+  deps: StartDeps,
+  born: Born,
 ): Promise<number> {
   // A relative --cwd must resolve against the CALLER's directory: passed through unresolved it
   // reaches `tmux new-session -c` and is interpreted by the tmux SERVER's own cwd instead, and it
@@ -528,11 +550,13 @@ export async function start(
   const parentRowForRole = cmd.handoff && parentSessionIdForPlan ? (await readRegistry().catch(() => [] as ManagedSession[])).find(m => m.id === parentSessionIdForPlan) : undefined
   const predecessorRole = cmd.handoff ? await storedRoleFor([parentRowForRole?.conversationId, parentSessionIdForPlan]) : undefined
   const handoffKeepsRole = cmd.handoff && predecessorRole === 'worker'
+  // A hand-off is not a spawn BY a coordinator: its successor takes the role over.
+  const { requesterRole: callerRole } = await requesterRoleFact(cmd.handoff ? undefined : parentSessionIdForPlan)
   const filing = await planSpawnFilingSafe({
     harness: cmd.harness,
     liveIds: await liveIdsOf(backend),
     // A worker hand-off remains in its parent's team; a leader hand-off becomes a new root.
-    role: handoffKeepsRole ? 'worker' : cmd.handoff ? 'leader' : spawnRole({ explicit: cmd.role, leaderPrefix: !!cmd.label && hasRolePrefix(cmd.label), hasParent: !!parentSessionIdForPlan }),
+    role: handoffKeepsRole ? 'worker' : cmd.handoff ? 'leader' : spawnRole({ explicit: cmd.role, leaderPrefix: !!cmd.label && hasRolePrefix(cmd.label), hasParent: !!parentSessionIdForPlan, parentRole: callerRole }),
     ...(cmd.handoff ? { handoffOf: parentSessionIdForPlan, ...(handoffKeepsRole ? { handoffKeepsRole: true } : {}) } : {}),
     taskRef: cmd.taskId ?? cmd.task, subtaskRef: cmd.subtask, folderRef: cmd.folder,
     cwd: cmd.cwd, sharedCwd: cmd.sharedCwd, forceCwd: cmd.force, callerSessionId: verifiedCaller,
@@ -574,7 +598,10 @@ export async function start(
   const callerId = callerSessionId()
   // `callerHoldsIdentity` only shows the env names a loadable key; the PROOF is the pane/relay ancestry (`callerProof`).
   if (callerId && !(cmd.handoff ? parentVerified : (await proof(callerId)) === 'proven')) { console.error(UNPROVEN_SESSION); return 1 }
-  const gate = await (deps.spawnGate ?? spawnGate)({
+  const found = await spawnWorkstream(cmd.workstream, callerRole === 'coordinator' ? callerId : undefined)
+  if (!found.ok) { console.error(found.reason); return 1 }
+  const workstream = found.workstream
+  const facts: SpawnFacts = {
     door: cmd.handoff ? 'handoff' : 'cli-start',
     requestedBy: callerId ? { kind: 'session', id: callerId } : { kind: 'owner' },
     harness: cmd.harness,
@@ -588,9 +615,21 @@ export async function start(
     ...(cmd.label ? { title: cmd.label } : {}),
     ...(cmd.handoffFile ? { handoffFile: cmd.handoffFile } : {}),
     ...(cmd.pedido ? { pedidoId: cmd.pedido } : {}),
-  })
+    ...(callerRole ? { requesterRole: callerRole } : {}),
+    ...(workstream ? { workstream: { archived: !!workstream.archivedAt, hasCoordinator: await workstreamHasCoordinator(workstream, backend) } } : {}),
+  }
+  const gate = await (deps.spawnGate ?? spawnGate)(facts)
   if (!gate.ok) { console.error(gate.reason); return 1 }
   const wantedRole = gate.role
+  if (cmd.workstream && wantedRole !== 'leader' && wantedRole !== 'coordinator') { console.error('--workstream goes with --role leader or --role coordinator. Nothing was started.'); return 1 }
+  if (cmd.workstream && workstream?.archivedAt) { console.error(`The workstream "${workstream.name}" is archived. Nothing was started.`); return 1 }
+  // Claimed under the store's lock BEFORE anything is written: of two starts at once, one is refused here.
+  if (wantedRole === 'coordinator' && workstream && !cmd.handoff) {
+    const claim = await claimCoordinator(workstream.id, id, backend)
+    if (!claim.ok) { console.error(claim.reason); return 1 }
+    born.release = claim.release
+    born.settle = claim.settle
+  }
   const role = wantedRole
     ? await ensureSpawnRole([offeredConversationId, id], wantedRole, undefined, await spawnRoleOriginFor(parentSessionId, parentVerified))
     : undefined
@@ -729,6 +768,10 @@ export async function start(
     await removeSession(id).catch(() => {})
     return 1
   }
+
+  if (workstream && role === 'leader') await recordLeader(workstream.id, id)
+  await born.settle?.()
+  born.release = undefined
 
   if (role) await applyRoleTitle(id, label ?? id, role, lang).catch(() => false)
   const configuration = await configureSpawn(filing, { id, conversationId: planned.plan.conversationId }, handoffParentRow)
@@ -884,6 +927,7 @@ export async function batch(
   const callerId = callerSessionId()
   const verifiedCaller = await callerHoldsIdentity(callerId) ? callerId : undefined
   const parentRow = verifiedCaller ? (await readRegistry()).find(r => r.id === verifiedCaller) : undefined
+  const { requesterRole: callerRole } = await requesterRoleFact(callerId)
   if (!cmd.task && !parentRow?.taskId) { console.error('batch needs --task or a verified parent filed on a task.'); return 1 }
   const PENDING_ID = 't-pending-batch'
   const liveIds = await liveIdsOf(backend)
@@ -892,7 +936,7 @@ export async function batch(
     for (const spec of cmd.specs) {
       const p = await planSpawnFilingSafe({
         liveIds,
-        role: spawnRole({ explicit: spec.role, leaderPrefix: !!spec.name && hasRolePrefix(spec.name), hasParent: !!callerId }),
+        role: spawnRole({ explicit: spec.role, leaderPrefix: !!spec.name && hasRolePrefix(spec.name), hasParent: !!callerId, parentRole: callerRole }),
         taskRef, subtaskRef: cmd.subtask, folderRef: spec.folder, cwd: spec.cwd, sharedCwd: cmd.sharedCwd, forceCwd: cmd.force,
         callerSessionId: verifiedCaller, harness: spec.harness,
         // Earlier specs of this batch already occupy their directories.
@@ -926,6 +970,7 @@ export async function batch(
       door: 'cli-batch',
       requestedBy: gateCaller ? { kind: 'session', id: gateCaller } : { kind: 'owner' },
       harness: spec.harness,
+      ...(callerRole ? { requesterRole: callerRole } : {}),
       ...(spec.role ? { role: spec.role } : {}),
       ...(spec.name && hasRolePrefix(spec.name) ? { leaderPrefix: true } : {}),
       ...(gateParent ? { parentId: gateParent } : {}),
@@ -976,6 +1021,9 @@ export async function batch(
   // PLAN.ACCOUNTS D3 — read once for the whole batch; each session WITHOUT `account` takes the
   // router's pick for its harness, which is never an account that is off for agents.
   const agentCaller = await callerHoldsIdentity(callerId)
+  // The leaders a coordinator opens are listed in its workstream.
+  const found = await spawnWorkstream(undefined, callerRole === 'coordinator' ? callerId : undefined)
+  const workstream = found.ok ? found.workstream : undefined
   const accountContext = await spawnAccountContext([...new Set(cmd.specs.filter(sp => !sp.account).map(sp => sp.harness))])
 
   const filingJsons: Array<ReturnType<typeof filingJson>> = []
@@ -1087,6 +1135,7 @@ export async function batch(
       await removeSession(id).catch(() => {})
       continue
     }
+    if (workstream && role === 'leader') await recordLeader(workstream.id, id)
     if (spec.notify === 'off') await muteAtSpawn(planned.plan.conversationId ?? id).catch(() => {})
     const configuration = await configureSpawn(filing, { id, conversationId: planned.plan.conversationId })
     if (!configuration.ready) {
@@ -1200,6 +1249,7 @@ async function openTask(task: string, json: boolean, force: boolean, backend: Se
       const inherited = await storedRoleFor([m.conversationId, m.id]).catch(() => undefined)
       const gate = await spawnGate({
         door: 'reopen', requestedBy: reopenCaller ? { kind: 'session', id: reopenCaller } : { kind: 'owner' }, harness: m.harness,
+        ...(await requesterRoleFact(reopenCaller)),
         ...(inherited ? { inheritedRole: inherited } : {}), ...(m.taskId ? { taskId: m.taskId } : {}), ...(m.subtaskId ? { subtaskId: m.subtaskId } : {}),
         ...(m.label ? { title: m.label } : {}),
       })
@@ -1595,6 +1645,7 @@ async function takeOver(ref: string, backend: SessionBackend): Promise<number | 
     const takeRole = await storedRoleFor([plan.conversationId, previous?.id]).catch(() => undefined)
     const takeGate = await spawnGate({
       door: 'reopen', requestedBy: takeCaller ? { kind: 'session', id: takeCaller } : { kind: 'owner' }, harness: live.harness,
+      ...(await requesterRoleFact(takeCaller)),
       ...(takeRole ? { inheritedRole: takeRole } : {}), ...(previous?.taskId ? { taskId: previous.taskId } : {}),
       ...(previous?.subtaskId ? { subtaskId: previous.subtaskId } : {}), ...(live.name ? { title: live.name } : {}),
     })

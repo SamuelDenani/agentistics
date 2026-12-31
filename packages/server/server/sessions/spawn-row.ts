@@ -20,8 +20,10 @@ export function spawnRole(o: {
   leaderPrefix?: boolean | undefined
   hasParent?: boolean | undefined
   handoff?: boolean | undefined
+  parentRole?: SessionRole | undefined
 }): SessionRole | undefined {
-  return o.handoff ? 'leader' : o.explicit ?? (o.leaderPrefix ? 'leader' : o.hasParent ? 'worker' : undefined)
+  // A coordinator's child with no role is a leader (`spawn-gate.ts`).
+  return o.handoff ? 'leader' : o.explicit ?? (o.leaderPrefix ? 'leader' : o.hasParent ? (o.parentRole === 'coordinator' ? 'leader' : 'worker') : undefined)
 }
 
 /** The exact filing request used by the web, TUI and VS Code host. Pure for behavioural tests. */
@@ -29,6 +31,7 @@ export function spawnSessionFilingRequest(req: {
   role?: SessionRole | undefined
   parentSessionId?: string | undefined
   parentVerified?: boolean | undefined
+  parentRole?: SessionRole | undefined
   harness?: string | undefined
   label?: string | undefined
   handoff?: boolean | undefined
@@ -41,7 +44,7 @@ export function spawnSessionFilingRequest(req: {
   force?: boolean | undefined
 }): SpawnFilingRequest {
   return {
-    role: spawnRole({ explicit: req.role, leaderPrefix: !!req.label && hasRolePrefix(req.label), hasParent: !!req.parentSessionId, handoff: req.handoff && !req.handoffKeepsRole }),
+    role: spawnRole({ explicit: req.role, leaderPrefix: !!req.label && hasRolePrefix(req.label), hasParent: !!req.parentSessionId, handoff: req.handoff && !req.handoffKeepsRole, parentRole: req.parentRole }),
     taskRef: req.taskId, subtaskRef: req.subtaskId, cwd: req.cwd,
     ...(req.force ? { forceCwd: true } : {}),
     harness: req.harness,

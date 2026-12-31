@@ -10,6 +10,8 @@ export interface Workstream {
   repos: string[]
   instructions: string
   coordinatorSessionId?: string
+  /** Set while the process that claimed the coordinator has not finished starting it. */
+  coordinatorStartingPid?: number
   leaderSessionIds: string[]
   /** Kept verbatim: nothing here reads it. */
   policy: Record<string, unknown>
@@ -29,7 +31,7 @@ export interface WorkstreamsDoc {
 export type WorkstreamInput = Pick<Workstream, 'name'>
   & Partial<Pick<Workstream, 'subject' | 'repos' | 'instructions' | 'policy'>>
 
-export type WorkstreamError = 'unknown_workstream' | 'ambiguous_workstream' | 'invalid_name'
+export type WorkstreamError = 'unknown_workstream' | 'ambiguous_workstream' | 'invalid_name' | 'coordinator_exists'
 
 export type WorkstreamResult =
   | { ok: true; doc: WorkstreamsDoc; workstream: Workstream }
@@ -131,4 +133,23 @@ export function restoreWorkstream(doc: WorkstreamsDoc, ref: string, now: string)
     const { archivedAt: _, ...rest } = w
     return { ...rest, updatedAt: now }
   })
+}
+
+/** `sessionId` undefined clears the coordinator. Whether the current one may be replaced is the caller's call. */
+export function setCoordinator(doc: WorkstreamsDoc, ref: string, sessionId: string | undefined, startingPid: number | undefined, now: string): WorkstreamResult {
+  return replace(doc, ref, w => {
+    const { coordinatorSessionId: _s, coordinatorStartingPid: _p, ...rest } = w
+    return {
+      ...rest,
+      ...(sessionId ? { coordinatorSessionId: sessionId } : {}),
+      ...(sessionId && startingPid !== undefined ? { coordinatorStartingPid: startingPid } : {}),
+      updatedAt: now,
+    }
+  })
+}
+
+export function addLeader(doc: WorkstreamsDoc, ref: string, sessionId: string, now: string): WorkstreamResult {
+  return replace(doc, ref, w => (w.leaderSessionIds.includes(sessionId)
+    ? w
+    : { ...w, leaderSessionIds: [...w.leaderSessionIds, sessionId], updatedAt: now }))
 }

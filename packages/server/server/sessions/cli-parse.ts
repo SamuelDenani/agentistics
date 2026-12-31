@@ -53,6 +53,8 @@ export type SessionCommand =
       handoff?: boolean
       /** ORQ.H2 `--handoff-file <path>`: the leader's manual hand-off; every open owner request must appear in it. */
       handoffFile?: string
+      /** `--workstream <ref>`: the workstream a coordinator or a leader is started for. */
+      workstream?: string
       /** ORQ.H4 `--pedido <id>`: the owner request this session is started to serve (the spawn gate checks it fits). */
       pedido?: string
       /** `--account <acc_…>` (flag `multi-account`): the harness account to run on. See `spawn-account.ts`. */
@@ -164,7 +166,7 @@ function notifyValue(v: string): NotifySwitch | null {
 
 const VALUE_FLAGS = new Set([
   '-p', '--prompt', '--mode', '--model', '--effort', '--cwd', '--name', '--task', '--subtask', '--session', '--attempt', '--notify', '--role', '--folder', '--handoff-file', '--pedido',
-  '--account',
+  '--account', '--workstream',
 ])
 
 /** Pull `--folder <ref>` out of an argument list (open / kill take it anywhere). */
@@ -383,9 +385,10 @@ export function parseSessionArgs(argv: string[]): SessionCommand {
     if (arg === '--folder') { cmd.folder = value; continue }
     if (arg === '--handoff-file') { cmd.handoffFile = value; continue }
     if (arg === '--pedido') { cmd.pedido = value; continue }
+    if (arg === '--workstream') { cmd.workstream = value; continue }
     if (arg === '--account') { cmd.account = value; continue }
     if (arg === '--role') {
-      if (value !== 'leader' && value !== 'worker') return { kind: 'error', message: '--role takes "leader" or "worker".' }
+      if (value !== 'leader' && value !== 'worker' && value !== 'coordinator') return { kind: 'error', message: '--role takes "leader", "worker" or "coordinator".' }
       cmd.role = value
       continue
     }
@@ -397,6 +400,7 @@ export function parseSessionArgs(argv: string[]): SessionCommand {
     else if (arg === '--subtask') cmd.subtask = value
   }
 
+  if (cmd.handoff && cmd.workstream) return { kind: 'error', message: '--workstream cannot go with --handoff: a successor keeps its predecessor\'s workstream.' }
   return cmd
 }
 
