@@ -168,8 +168,12 @@ export interface ReachInventory { base: string; writers: Record<string, string[]
  * `mutateDocFile` / `readDocFile`, so it has no writer site of its own; it and `workstream-requests.ts` / `person-messages.ts`
  * import capable modules (three helper entries) and name the data dir five times between them. `backup/backup-plan.ts` gains
  * one TEXT reference, `.agentistics/workstream-requests.json`. No raw writer site, no task/delivery book reached.
+ *
+ * RESULT TO ORIGIN admission (2026-12-31, workstreams item 13, proposed in its PR for the reviewer to approve):
+ * `server/server/sessions/workstream-results.ts` moves a request's state through that same store (one helper entry, the
+ * data dir named three times). No raw writer site, no task/delivery book reached.
  */
-export const R3_INVENTORY_DIGEST = '3c75699d5032bd108db110f41feb1fa3010eb4984ca8999b96ffaa29beaa560f'
+export const R3_INVENTORY_DIGEST = '24bfb102909439338b6e8b60d4f365db33770d28e5e20bb27d93c4f2d8822458'
 export function r3Inventory(): ReachInventory {
   const text = readFileSync(join(import.meta.dir, 'guard-inventory-r3.fixture.json'), 'utf8')
   if (digest(text) !== R3_INVENTORY_DIGEST) throw new Error('Historical guard inventory changed: the S2a r3 ceiling is pinned; a writer or a book reference may disappear, never be added')
@@ -230,6 +234,6 @@ export function helperInventory(sources: Readonly<Record<string, string>>, base 
 /** r5 pins existing helper reuse independently; new importers must never be added to this ceiling (one admission: VOICE TRANSCRIPTION, above). */
 export function helperCeiling(): Record<string, string[]> {
   const text = readFileSync(join(import.meta.dir, 'guard-helpers.fixture.json'), 'utf8')
-  if (digest(text) !== '5ca227b14f1d2b668f81f1c75dfd55225450b0440e9edf0b95d7408da2467c5f') throw new Error('Historical raw-writer helper inventory changed: shrink only')
+  if (digest(text) !== '66b88704222a10d9999322b40644fa951caf9a375871c31401e55b401c4c5de0') throw new Error('Historical raw-writer helper inventory changed: shrink only')
   return JSON.parse(text)
 }

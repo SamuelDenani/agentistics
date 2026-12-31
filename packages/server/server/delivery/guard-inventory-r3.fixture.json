@@ -632,6 +632,11 @@
       "ident:AGENTISTICS_DATA_DIR",
       "ident:AGENTISTICS_DATA_DIR"
     ],
+    "server/server/sessions/workstream-results.ts": [
+      "ident:AGENTISTICS_DATA_DIR",
+      "ident:AGENTISTICS_DATA_DIR",
+      "ident:AGENTISTICS_DATA_DIR"
+    ],
     "server/server/backup/backup-plan.ts": [
       "text:.agentistics/accounts.json",
       "text:.agentistics/accounts/",
