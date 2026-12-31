@@ -54,13 +54,13 @@ async function send(from: string | null, req: Partial<MessageRequest> & { to: st
 const refOf = (conversationId: string, text: string, at = AT) => ownerMessageRef(conversationId, at, text)
 const stored = async () => (await readPersonRequests(dataDir)).doc.requests
 
-async function refused(from: string | null, req: Partial<MessageRequest> & { to: string }, code: string): Promise<void> {
+/** What a call answered, and what it typed or recorded. */
+async function attempt(from: string | null, req: Partial<MessageRequest> & { to: string }) {
   const before = (await stored()).length
   const out = await send(from, req)
-  expect(out).toMatchObject({ ok: false, code })
-  expect(sent).toEqual([])
-  expect((await stored()).length).toBe(before)
+  return { code: out.ok ? 'delivered' : out.code, typed: sent.length, recorded: (await stored()).length - before }
 }
+const nothing = (code: string) => ({ code, typed: 0, recorded: 0 })
 
 beforeEach(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'requests-'))
@@ -182,76 +182,76 @@ describe('delivery', () => {
 })
 
 describe('refusals deliver nothing', () => {
-  test('an unproven sender', () => refused(null, { to: 'lead', ref: refOf('c-coord', WORDS) }, 'unverified_sender'))
-  test('no ref', () => refused('coord', { to: 'lead' }, 'ref_required'))
-  test('a body of the sender\'s own', () => refused('coord', { to: 'lead', ref: refOf('c-coord', WORDS), body: 'do this' }, 'request_has_body'))
+  test('an unproven sender', async () => expect(await attempt(null, { to: 'lead', ref: refOf('c-coord', WORDS) })).toEqual(nothing('unverified_sender')))
+  test('no ref', async () => expect(await attempt('coord', { to: 'lead' })).toEqual(nothing('ref_required')))
+  test('a body of the sender\'s own', async () => expect(await attempt('coord', { to: 'lead', ref: refOf('c-coord', WORDS), body: 'do this' })).toEqual(nothing('request_has_body')))
   test('a ref or note on another kind', async () => {
-    await refused('coord', { to: 'lead', kind: 'question', body: 'q', ref: refOf('c-coord', WORDS) }, 'ref_without_request')
-    await refused('coord', { to: 'lead', kind: 'handback', body: 'done', note: 'n' }, 'ref_without_request')
+    expect(await attempt('coord', { to: 'lead', kind: 'question', body: 'q', ref: refOf('c-coord', WORDS) })).toEqual(nothing('ref_without_request'))
+    expect(await attempt('coord', { to: 'lead', kind: 'handback', body: 'done', note: 'n' })).toEqual(nothing('ref_without_request'))
   })
-  test('a ref nothing has', () => refused('coord', { to: 'lead', ref: 'om-000000000000000000000000' }, 'ref_not_found'))
-  test('a ref of another session\'s conversation', () => refused('coord', { to: 'lead', ref: refOf('c-other', 'only in the other conversation') }, 'ref_not_found'))
+  test('a ref nothing has', async () => expect(await attempt('coord', { to: 'lead', ref: 'om-000000000000000000000000' })).toEqual(nothing('ref_not_found')))
+  test('a ref of another session\'s conversation', async () => expect(await attempt('coord', { to: 'lead', ref: refOf('c-other', 'only in the other conversation') })).toEqual(nothing('ref_not_found')))
 
   test('the opening briefing', async () => {
     rows[0]!.promptOrigin = promptOriginOf({ prompt: WORDS, parentSessionId: 'other', verified: true })
-    await refused('coord', { to: 'lead', ref: refOf('c-coord', WORDS) }, 'not_from_person')
+    expect(await attempt('coord', { to: 'lead', ref: refOf('c-coord', WORDS) })).toEqual(nothing('not_from_person'))
   })
 
   test('the briefing recorded on the row a reopen replaced', async () => {
     rows.push({ id: 'coord-old', conversationId: 'c-coord', endedAt: AT, promptOrigin: promptOriginOf({ prompt: WORDS, parentSessionId: 'other', verified: true, handoff: true }) })
-    await refused('coord', { to: 'lead', ref: refOf('c-coord', WORDS) }, 'not_from_person')
+    expect(await attempt('coord', { to: 'lead', ref: refOf('c-coord', WORDS) })).toEqual(nothing('not_from_person'))
   })
 
   test('another session\'s message, or agentistics\'', async () => {
     for (const text of ['[from session lead · handback]\ndone', '[from agentistics · away]\nx']) {
       turns['c-coord'] = [user(text)]
-      await refused('coord', { to: 'lead', ref: refOf('c-coord', text) }, 'not_from_person')
+      expect(await attempt('coord', { to: 'lead', ref: refOf('c-coord', text) })).toEqual(nothing('not_from_person'))
     }
   })
 
   test('a harness with no conversation reader', async () => {
     rows[0]!.harness = 'hermes'
-    await refused('coord', { to: 'lead', ref: refOf('c-coord', WORDS) }, 'conversation_unreadable')
+    expect(await attempt('coord', { to: 'lead', ref: refOf('c-coord', WORDS) })).toEqual(nothing('conversation_unreadable'))
   })
 
   test('the wrong direction', async () => {
     turns['c-lead'] = [user('mine')]
     turns['c-work'] = [user('mine')]
     const ref = refOf('c-coord', WORDS)
-    await refused('coord', { to: 'direct', ref }, 'wrong_direction') // coordinator -> its worker
-    await refused('coord', { to: 'work', ref }, 'wrong_direction') // coordinator -> a leader's worker
-    await refused('coord', { to: 'other', ref }, 'wrong_direction')
-    await refused('lead', { to: 'coord', ref: refOf('c-lead', 'mine') }, 'wrong_direction')
-    await refused('lead', { to: 'lead2', ref: refOf('c-lead', 'mine') }, 'wrong_direction')
-    await refused('lead', { to: 'work2', ref: refOf('c-lead', 'mine') }, 'wrong_direction')
-    await refused('lead', { to: 'other', ref: refOf('c-lead', 'mine') }, 'wrong_direction')
-    await refused('work', { to: 'lead', ref: refOf('c-work', 'mine') }, 'wrong_direction')
+    expect(await attempt('coord', { to: 'direct', ref })).toEqual(nothing('wrong_direction')) // coordinator -> its worker
+    expect(await attempt('coord', { to: 'work', ref })).toEqual(nothing('wrong_direction')) // coordinator -> a leader's worker
+    expect(await attempt('coord', { to: 'other', ref })).toEqual(nothing('wrong_direction'))
+    expect(await attempt('lead', { to: 'coord', ref: refOf('c-lead', 'mine') })).toEqual(nothing('wrong_direction'))
+    expect(await attempt('lead', { to: 'lead2', ref: refOf('c-lead', 'mine') })).toEqual(nothing('wrong_direction'))
+    expect(await attempt('lead', { to: 'work2', ref: refOf('c-lead', 'mine') })).toEqual(nothing('wrong_direction'))
+    expect(await attempt('lead', { to: 'other', ref: refOf('c-lead', 'mine') })).toEqual(nothing('wrong_direction'))
+    expect(await attempt('work', { to: 'lead', ref: refOf('c-work', 'mine') })).toEqual(nothing('wrong_direction'))
     expect(messageStatus({ ok: false, code: 'wrong_direction', message: '' })).toBe(403)
   })
 
   test('a worker that started a session is not a leader', async () => {
     rows.push({ id: 'sub', conversationId: 'c-sub', parentSessionId: 'work' })
     turns['c-work'] = [user('mine')]
-    await refused('work', { to: 'sub', ref: refOf('c-work', 'mine') }, 'wrong_direction')
+    expect(await attempt('work', { to: 'sub', ref: refOf('c-work', 'mine') })).toEqual(nothing('wrong_direction'))
   })
 
   test('the coordinator of an archived workstream', async () => {
     await mutateWorkstreams(doc => ({ ok: true, doc: { ...doc, workstreams: doc.workstreams.map(w => ({ ...w, archivedAt: AT })) }, workstream: doc.workstreams[0]! }), dataDir)
-    await refused('coord', { to: 'lead', ref: refOf('c-coord', WORDS) }, 'wrong_direction')
+    expect(await attempt('coord', { to: 'lead', ref: refOf('c-coord', WORDS) })).toEqual(nothing('wrong_direction'))
   })
 
   test('a requests file from a newer version is never written', async () => {
     const file = join(dataDir, WORKSTREAM_REQUESTS_FILE)
     const newer = JSON.stringify({ version: 2, requests: [] })
     await writeFile(file, newer)
-    await refused('coord', { to: 'lead', ref: refOf('c-coord', WORDS) }, 'requests_unavailable')
+    expect(await attempt('coord', { to: 'lead', ref: refOf('c-coord', WORDS) })).toEqual(nothing('requests_unavailable'))
     expect(await readFile(file, 'utf-8')).toBe(newer)
   })
 
   test('an unreadable requests file', async () => {
     const file = join(dataDir, WORKSTREAM_REQUESTS_FILE)
     await writeFile(file, '{ not json')
-    await refused('coord', { to: 'lead', ref: refOf('c-coord', WORDS) }, 'requests_unavailable')
+    expect(await attempt('coord', { to: 'lead', ref: refOf('c-coord', WORDS) })).toEqual(nothing('requests_unavailable'))
     expect(await readFile(file, 'utf-8')).toBe('{ not json')
   })
 })
