@@ -157,8 +157,13 @@ export interface ReachInventory { base: string; writers: Record<string, string[]
  * "this attempt held the slot" with a per-attempt marker file in the heavy state directory instead of a token in the shared lock
  * file (the next holder truncates that one). The shell creates the marker inside the lock; the two sites added are the caller's
  * `unlink` of that marker (after the attempt, and in the cancel cleanup). Its own private state directory only; no book reached. The same piece documents `AGENTISTICS_HEAVY_LOCK_DIR` in the `agentop heavy` help, so the pinned help text in `server/bin/cli.ts` (reach) is REPLACED by its new wording, not added to.
+ *
+ * WORKSTREAM STORE admission (2026-12-31, fork issue #2, proposed in its PR for the reviewer to approve): `server/server/sessions/
+ * workstream-store.ts` keeps `workstreams.json` with the existing `durableWrite` / `renameSynced` primitives and reads it with
+ * `readFile`, so it adds one fs module and one helper entry and names the data dir three times. `backup/backup-plan.ts` gains one
+ * TEXT reference, `.agentistics/workstreams.json`. No raw writer site, no task/delivery book reached.
  */
-export const R3_INVENTORY_DIGEST = 'eba44ac7038a60a45fb413fe2a497a16ba1ec85593841363098eb6fa13728466'
+export const R3_INVENTORY_DIGEST = 'b36aa2afa208bc08bae5bdd83b412fc2241c8c7d7c94fcfdb24006b3e562cbe0'
 export function r3Inventory(): ReachInventory {
   const text = readFileSync(join(import.meta.dir, 'guard-inventory-r3.fixture.json'), 'utf8')
   if (digest(text) !== R3_INVENTORY_DIGEST) throw new Error('Historical guard inventory changed: the S2a r3 ceiling is pinned; a writer or a book reference may disappear, never be added')
@@ -188,7 +193,7 @@ export function liveInventory(pkgs: string): { writers: Record<string, string[]>
 /** Independently pinned r3 source ceiling. Capability-bearing modules may disappear, never grow (one admission: VOICE TRANSCRIPTION, above). */
 export function moduleCeiling(): Record<string, string[]> {
   const text = readFileSync(join(import.meta.dir, 'guard-modules.fixture.json'), 'utf8')
-  if (digest(text) !== 'f81f721bfe30eaff7070ca76ce1f37a562bc974263a9d49c426d3bd0dc3275c5') throw new Error('Historical module capability inventory changed: shrink only')
+  if (digest(text) !== 'f4ae713f54bb9e995adff3b2e8b0084a787dc6959ef185cc7ae1c4d2b3e4de2a') throw new Error('Historical module capability inventory changed: shrink only')
   return JSON.parse(text).modules
 }
 
@@ -219,6 +224,6 @@ export function helperInventory(sources: Readonly<Record<string, string>>, base 
 /** r5 pins existing helper reuse independently; new importers must never be added to this ceiling (one admission: VOICE TRANSCRIPTION, above). */
 export function helperCeiling(): Record<string, string[]> {
   const text = readFileSync(join(import.meta.dir, 'guard-helpers.fixture.json'), 'utf8')
-  if (digest(text) !== 'd859c6f1023c7a3f45ff0ff81543eac3e88de7fe04e2520fa489ba1d21adc192') throw new Error('Historical raw-writer helper inventory changed: shrink only')
+  if (digest(text) !== '400dba135ac936202c3c646dee3e3e64a220b35130e391614d35f62dc634075c') throw new Error('Historical raw-writer helper inventory changed: shrink only')
   return JSON.parse(text)
 }
