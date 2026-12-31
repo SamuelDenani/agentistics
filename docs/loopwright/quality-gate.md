@@ -8,7 +8,7 @@ detail to fix it and push again without a human in the loop.
 
 **`.loopwright/scripts/quality-gate.mjs` is the only step allowed to fail the build.**
 
-Everything upstream — `tsc`, `eslint`, `vitest`, `npm audit`, `jscpd` — runs
+Everything upstream — `tsc`, `eslint`, the test runner, `npm audit`, `jscpd` — runs
 non-blocking and just writes reports to `.loopwright/reports/`. That way a
 failing test still produces a complete picture instead of aborting the
 workflow half-way, and the agent always gets one authoritative verdict to
@@ -18,7 +18,7 @@ work against.
 node .loopwright/scripts/run-report.mjs --all
   ├─ typecheck (tsc)      ─┐
   ├─ lint (eslint/biome)   │
-  ├─ tests (vitest/jest)   ├─ each adapter exits 0, writes .loopwright/reports/*.json
+  ├─ tests (runner)        ├─ each adapter exits 0, writes .loopwright/reports/*.json
   ├─ audit (npm audit)     │
   └─ duplication (jscpd)  ─┘
        │
@@ -187,6 +187,40 @@ curl -fsSL https://raw.githubusercontent.com/SamuelDenani/loopwright/main/instal
 git diff
 ```
 
+## Tests under Bun
+
+The `bun` adapter runs `bun test` with a JUnit report and an lcov file, and
+reads Bun's stderr for what the report leaves out: the reason of each failure
+and, before Bun 1.5, the test files that did not load.
+
+The installer picks it when the `test` script of `package.json` runs
+`bun test` and not vitest or jest, or, with neither of those installed, when
+another script or a test file uses it. Bun as package manager alone does not
+pick it.
+
+| Metric | Under `bun test` |
+|---|---|
+| Failing tests and test files | measured |
+| Line and function coverage | measured, over the files the tests load |
+| Branch and statement coverage | **not measured**: a warning, never a number |
+
+- A source file that no test imports is not in Bun's coverage at all, so adding
+  one does not lower the number. If no line is measured at all, the collector
+  fails, as with any run that leaves no coverage.
+- Leave `coverageThreshold` out of `bunfig.toml`: the floors are the gate's, in
+  `metrics`. Bun 1.5 exits non-zero when one is missed, and the gate reports that
+  as a broken suite.
+- Bun versions count covered lines differently. Declare yours in
+  `package.json` (`"packageManager": "bun@1.3.14"`), so that CI and your machine
+  measure the same thing.
+- A custom `command` has to keep both reporters and their paths.
+
+An existing install keeps its `config.json` and its workflow. Set
+`collectors.tests` to `{ "adapter": "bun" }`, and add the two Bun steps of the
+current `.github/workflows/quality-gate.yml` (`Set up Bun` and the `bun.lock`
+branch of `Install host dependencies`). Then record the baseline again, and say
+so in the PR.
+
 ## Baselines
 
 `.loopwright/baseline.json` is the ratchet. It is committed, and every PR is scored
@@ -309,6 +343,14 @@ the code. These are the tells that a green build was bought rather than earned:
 | `integrity.typeSuppressions`    | `@ts-ignore` makes a type error disappear rather than fix it |
 | `integrity.lintSuppressions`    | inline `eslint-disable` does the same for lint              |
 | `integrity.emptyCatches`        | an empty catch converts a failure into silent corruption    |
+
+A name the file declares or imports from something other than a test runner,
+such as a `fit()` that fits text, is not a test. It still counts when the call
+reads like one, with `.only`, `.skip`, `.todo` or a function after the title,
+because a project may wrap its runner. Global names, names taken straight from
+one (`const fit = it.only`), and names imported from a known runner always count. One case is left out on purpose: a
+`fit`, `xit` or `xdescribe` imported from the project's own helper and given no
+inline function, as in `fit('name', check)`.
 
 None of these show up as a failure in any conventional tool, which is exactly
 why they need their own gate. All of them ratchet against the baseline, so
