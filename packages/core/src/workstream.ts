@@ -173,3 +173,18 @@ export function swapSession(doc: WorkstreamsDoc, isOld: (id: string) => boolean,
   })
   return changed ? { ...doc, workstreams } : doc
 }
+
+/** A session a workstream points at, under its current row. `ended` = it is not running. */
+export interface WorkstreamMember { id: string; conversationId?: string; title?: string; ended: boolean }
+
+/** A workstream as `/api/workstreams`, `agentop workstream` and the MCP answer it. */
+export type WorkstreamView =
+  & Omit<Workstream, 'coordinatorSessionId' | 'coordinatorStartingPid' | 'leaderSessionIds'>
+  & { coordinator?: WorkstreamMember; leaders: WorkstreamMember[] }
+
+export interface WorkstreamLiveSession { as: 'coordinator' | 'leader'; id: string; title?: string }
+
+export type WorkstreamReply =
+  | { ok: true; workstreams: WorkstreamView[] }
+  | { ok: true; workstream: WorkstreamView }
+  | { ok: false; code: string; message: string; sessions?: WorkstreamLiveSession[] }
