@@ -75,16 +75,35 @@ jobs:
       - name: Check the Node version
         run: node .loopwright/scripts/node-version.mjs --check
 
-      # This repo installs with Bun (bun.lock), and tsc needs the generated type stub.
+      # setup-bun reads the version from package.json's `packageManager` or
+      # `engines.bun`, and takes the latest when there is neither.
       - name: Set up Bun
+        if: hashFiles('bun.lock', 'bun.lockb') != ''
         uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
 
+      # The collectors run the host's own binaries out of node_modules/.bin, so
+      # this step is what makes them resolve at all. Skipping it does not fail
+      # here — it fails later, as every collector reporting 'n/a', which reads
+      # like a broken gate rather than a missing install. Each branch uses the
+      # lockfile-respecting install for its package manager so CI matches the
+      # committed tree.
       - name: Install host dependencies
         run: |
-          bun install --frozen-lockfile
-          bun run stub
+          if [ -f pnpm-lock.yaml ]; then
+            pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then
+            yarn install --immutable || yarn install --frozen-lockfile
+          elif [ -f package-lock.json ]; then
+            npm ci
+          elif [ -f bun.lock ] || [ -f bun.lockb ]; then
+            bun install --frozen-lockfile
+          else
+            echo "no lockfile — skipping host install; install host deps in a preceding step if needed"
+          fi
+
+      # tsc needs the generated type stub.
+      - name: Ensure type stub
+        run: bun run stub
 
       - name: Install engine dependencies
         run: npm ci
