@@ -308,7 +308,7 @@ hosted by tmux on its own socket (`-L agentop`), so it survives `agentop` exitin
 with your own tmux sessions.
 
 ```bash
-agentop session <harness> [-p "prompt"] [--bg] [--model <id>] [--effort <level>] [--cwd <path>] [--name "label"] [--task "<name>"]
+agentop session <harness> [-p "prompt"] [--bg] [--model <id>] [--effort <level>] [--cwd <path>] [--name "label"] [--task "<name>"] [--role leader|worker|coordinator] [--workstream <ref>]
 agentop session ls     [--all] [--group none|tree|status|repo|project|task|harness|model|marked] [--json] [--width <n>] [--no-color]
 agentop session list   [--json]
 agentop session attach <id|name>
@@ -320,6 +320,28 @@ agentop session note   <id|name> "text"
 agentop session batch --task "<name>" [--cwd <path>] --session "<harness>: <prompt>" [--session ...] [--json]
 agentop session open  "<task>" [--json]
 ```
+
+### Coordinator of a workstream
+
+```bash
+agentop session <harness> --role coordinator --workstream <ref> --bg --cwd <dir> -p "<request>"
+agentop session <harness> --role leader --workstream <ref> ...
+```
+
+`<ref>` is a [workstream](workstreams.md)'s id, exact name or unique id prefix.
+
+- A coordinator needs a workstream that is not archived (`coordinator_needs_workstream`).
+- Only the person starts one; a session that asks is refused (`coordinator_by_person`).
+- A workstream has one live coordinator (`coordinator_exists`). The check and the record are one
+  write under the store's lock, so of two starts at once only one runs. A start that fails or is
+  killed does not keep the workstream.
+- A coordinator opens leaders only (`coordinator_opens_leaders`). What it starts with no `--role` is
+  a leader, and takes its workstream. `session batch` accepts `--role leader`, never `coordinator`.
+- A coordinator is filed on a task, not on a subtask (`leader_on_subtask`).
+- `--workstream` goes with `--role leader` or `--role coordinator`, on `session <harness>` only, and
+  not with `--handoff`.
+
+The web app, the control center and VS Code cannot start a coordinator yet.
 
 ### `ls` — the cockpit's table, printed
 

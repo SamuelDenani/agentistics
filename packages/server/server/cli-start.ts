@@ -2247,7 +2247,14 @@ export async function spawnManaged(req: {
         const parentRow = (await readRegistry().catch(() => [])).find(r => r.id === req.parentSessionId)
         return storedRoleFor([parentRow?.conversationId, req.parentSessionId]).catch(() => undefined)
       })()
-    : (req.inherit || req.resumeId) ? await storedRoleFor([req.resumeId, req.inherit?.conversationId, req.inherit?.id]).catch(() => undefined) : undefined
+    : (req.inherit || req.resumeId) ? await storedRoleFor([req.resumeId, req.inherit?.conversationId, req.inherit?.id]).catch(() => undefined)
+    // An account switch moves the same session to a new row: a coordinator stays one, it is not a new coordinator.
+    : req.switchFrom ? await (async () => {
+        const from = (await readRegistry().catch(() => [])).find(r => r.id === req.switchFrom)
+        return storedRoleFor([from?.conversationId, req.switchFrom]).catch(() => undefined)
+      })() : undefined
+  // What the PROVEN parent is, when one asks: a coordinator opens leaders only.
+  const { requesterRole } = await (await import('./sessions/session-roles')).requesterRoleFact(req.parentVerified && !req.handoff ? req.parentSessionId : undefined)
   const gate = await spawnGate({
     // An account/harness switch (`switchFrom`) is the SAME piece of work moving on, like a reopen: it keeps the filing
     // the row had, so a leader filed on a subtask is not refused as `leader_on_subtask` (owner, 2026-10-30).
@@ -2263,6 +2270,7 @@ export async function spawnManaged(req: {
     ...((req.gateSubtaskId ?? req.contextSubtaskId) ? { subtaskId: (req.gateSubtaskId ?? req.contextSubtaskId)! } : {}),
     ...(req.label ? { title: req.label } : {}),
     ...(inheritedRole ? { inheritedRole } : {}),
+    ...(requesterRole ? { requesterRole } : {}),
   })
   if (!gate.ok) return { ok: false, message: gate.reason }
 
@@ -2519,6 +2527,12 @@ export async function spawnManaged(req: {
       await abandon()
       return { ok: false, message: `The session started but its role (${gate.role}) could not be recorded, so it was stopped — try again.` }
     }
+  }
+  // A leader a coordinator opens through this door takes its workstream (`agentop session` does the same).
+  if (requesterRole === 'coordinator' && gate.role === 'leader') {
+    const { recordLeader, spawnWorkstream } = await import('./sessions/workstream-store')
+    const found = await spawnWorkstream(undefined, req.parentSessionId)
+    if (found.ok && found.workstream) await recordLeader(found.workstream.id, id)
   }
   if (handoffParentRow && inheritedRole !== 'worker' && !req.bookPassage) {
     // Link both rows, move the predecessor's whole team here, keep this leader at the root, retire the predecessor.
@@ -5244,7 +5258,9 @@ export function createControlHost(initialLang: CliLang, altScreen: Suspendable):
       // group, a hand-off inheriting its predecessor's filing, cwd and folder. A refusal spawns nothing.
       const { planSpawnFilingSafe } = await import('./sessions/spawn-filing-io')
       const { filingRow, refusalText, spawnSessionFilingRequest } = await import('./sessions/spawn-row')
-      const filing = await planSpawnFilingSafe(spawnSessionFilingRequest({ ...req, handoffKeepsRole }))
+      const { requesterRoleFact } = await import('./sessions/session-roles')
+      const { requesterRole: parentRole } = await requesterRoleFact(req.parentVerified && !req.handoff ? req.parentSessionId : undefined)
+      const filing = await planSpawnFilingSafe(spawnSessionFilingRequest({ ...req, handoffKeepsRole, parentRole }))
       if (!filing.ok) return { ok: false, message: refusalText(filing) }
       provisionMark('filing')
       const taskId = filing.taskId

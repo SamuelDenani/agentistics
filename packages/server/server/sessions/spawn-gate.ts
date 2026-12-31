@@ -36,6 +36,10 @@ export interface SpawnFacts {
   title?: string
   /** A reopen: the role the replaced row already had. */
   inheritedRole?: SessionRole
+  /** The stored role of the session that asks. */
+  requesterRole?: SessionRole
+  /** The workstream this spawn is for, when one is named or inherited from the coordinator that asks. */
+  workstream?: { archived: boolean; hasCoordinator: boolean }
   /** H4: the owner request this spawn serves, when it serves one. */
   pedidoId?: string
   /** H2: a manual hand-off file the leader cites (`--handoff-file`); every open owner request must appear in it. */
@@ -43,6 +47,7 @@ export interface SpawnFacts {
 }
 
 export type SpawnGateRefusal = 'role_required' | 'leader_on_subtask' | 'worker_handoff' | 'role_conflict' | 'gate_failed' | 'gate_refused'
+  | 'coordinator_needs_workstream' | 'coordinator_by_person' | 'coordinator_exists' | 'coordinator_opens_leaders'
 export type SpawnGateAnswer =
   | { ok: true; role?: SessionRole; function?: SpawnFunction; origin: 'owner' | { leader: string } | { flow: string }; runId?: string }
   | { ok: false; code: SpawnGateRefusal; reason: string; runId?: string; missing?: string[] }
@@ -52,7 +57,13 @@ const SENTENCE: Record<Exclude<SpawnGateRefusal, 'gate_refused' | 'gate_failed'>
   leader_on_subtask: 'A leader is filed on a task, not on a subtask: drop --subtask, or start it as --role worker. Nothing was started.',
   worker_handoff: 'A hand-off successor is the new leader, so it cannot be --role worker. Nothing was started.',
   role_conflict: 'This conversation is already recorded with another role; reopen it as it is (drop --role) or start a new session. Nothing was started.',
+  coordinator_needs_workstream: 'A coordinator runs one workstream that is not archived: pass --workstream <id|name>. Nothing was started.',
+  coordinator_by_person: 'Only the person starts a coordinator for now; a session cannot. Nothing was started.',
+  coordinator_exists: 'This workstream already has a live coordinator: end it first, or name another workstream. Nothing was started.',
+  coordinator_opens_leaders: 'A coordinator opens leaders only: drop --role, or pass --role leader. Nothing was started.',
 }
+
+const COORDINATOR_ON_SUBTASK = 'A coordinator is filed on a task, not on a subtask: drop --subtask. Nothing was started.'
 
 /** A session identity was CLAIMED (AGENTOP_MANAGED_ID) but could not be proven: refused, never taken as the owner. */
 export const UNPROVEN_SESSION = 'This command claims to run inside a managed session, but that session could not be proven (identity token or pane), so nothing was started. Run it from that session\'s own terminal, or from your own.'
@@ -62,15 +73,24 @@ export function decideSessionRole(f: SpawnFacts): SpawnGateAnswer {
   const origin = f.requestedBy.kind === 'session' ? { leader: f.requestedBy.id }
     : f.requestedBy.kind === 'flow' ? { flow: f.requestedBy.name }
     : f.requestedBy.kind === 'engine' ? { flow: 'engine' } : 'owner' as const
-  const no = (code: keyof typeof SENTENCE): SpawnGateAnswer => ({ ok: false, code, reason: SENTENCE[code] })
+  const no = (code: keyof typeof SENTENCE, reason = SENTENCE[code]): SpawnGateAnswer => ({ ok: false, code, reason })
   if (f.door === 'handoff' && f.role === 'worker' && f.inheritedRole !== 'worker') return no('worker_handoff')
   // A reopen/resume keeps the role its conversation has: asking for another is refused BEFORE any spawn (QA F6).
   if (f.inheritedRole && f.role && f.role !== f.inheritedRole && f.door !== 'handoff') return no('role_conflict')
+  // A coordinator's child with no role is a leader; a reopen keeps what the row had.
   const role: SessionRole | undefined = f.door === 'handoff' ? (f.inheritedRole ?? 'leader')
-    : f.role ?? f.inheritedRole ?? (f.leaderPrefix ? 'leader'
+    : f.role ?? f.inheritedRole ?? (f.leaderPrefix || (f.requesterRole === 'coordinator' && f.door !== 'reopen') ? 'leader'
       // A parent makes a worker (the owner filing one under a leader too); an agent (session, flow, engine) with a subtask too.
       : f.parentId || (f.requestedBy.kind !== 'owner' && (f.subtaskId || f.requestedBy.kind === 'flow' || f.requestedBy.kind === 'engine')) ? 'worker' : undefined)
-  if (role === 'leader' && f.subtaskId && f.door !== 'reopen') return no('leader_on_subtask')
+  // A NEW coordinator: not a hand-off's successor, not the reopen of one.
+  const newCoordinator = role === 'coordinator' && f.door !== 'handoff' && f.inheritedRole !== 'coordinator'
+  if (newCoordinator && f.requestedBy.kind !== 'owner') return no('coordinator_by_person')
+  if (f.requesterRole === 'coordinator' && f.door !== 'handoff' && role !== 'leader') return no('coordinator_opens_leaders')
+  if (newCoordinator && (!f.workstream || f.workstream.archived)) return no('coordinator_needs_workstream')
+  if (newCoordinator && f.workstream?.hasCoordinator) return no('coordinator_exists')
+  if ((role === 'leader' || role === 'coordinator') && f.subtaskId && f.door !== 'reopen') {
+    return no('leader_on_subtask', role === 'coordinator' ? COORDINATOR_ON_SUBTASK : undefined)
+  }
   // A reopen is the same piece of work: it keeps the role it had, even none (a legacy row stays reopenable).
   if (!role && f.requestedBy.kind !== 'owner' && f.door !== 'reopen') return no('role_required')
   const fn: SpawnFunction | undefined = role === 'worker' ? (/^\s*(?:re-?\s*qa|qa)\b/i.test(f.title ?? '') ? 'qa' : 'impl') : undefined

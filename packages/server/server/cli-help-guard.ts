@@ -22,7 +22,7 @@
 export const TEXT_VALUE_FLAGS: ReadonlySet<string> = new Set([
   '-p', '--prompt', '--text', '--reason', '--note', '--name', '--label', '--message', '-m', '--detail', '--findings',
   '--comment', '--description', '--title', '--mode', '--model', '--effort', '--cwd', '--task', '--folder',
-  '--handoff-file', '--pedido', '--account', '--role', '--notify', '--session', '--attempt',
+  '--handoff-file', '--pedido', '--account', '--role', '--workstream', '--notify', '--session', '--attempt',
 ])
 
 const MORE = '\nRun `agentop --help` for every command.'
@@ -40,6 +40,7 @@ export const COMMAND_USAGE: Readonly<Record<string, string>> = {
   agentop task evidence …  |  agentop task stage …    the delivery verbs (their own --help lists them)${MORE}`,
   session: `Usage:
   agentop session <harness> [-p "<prompt>"] [--bg] [--model M] [--effort E] [--cwd D] [--name N] [--task T]
+                            [--role leader|worker|coordinator] [--workstream W]   a coordinator needs a workstream
   agentop session <harness> --on <machine> [--cwd D] [--mode plan|ask|accept-edits|bypass]
   agentop session ls | list | attach <id> | kill <id> | rename <id> "label" | note <id> "text" | open | batch | retire | folders | leads | switch-account
   Everything after a bare \`--\` is handed to the harness untouched.${MORE}`,

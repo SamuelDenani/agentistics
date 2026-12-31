@@ -4,11 +4,12 @@ A workstream is a named subject that outlives any session: name, subject, reposi
 instructions, one coordinator session at a time and the leaders it opened. The code says
 `workstream` because "channel" already means something else here.
 
-Only the storage exists so far: no command, route or screen reads or writes it.
+`agentop session` writes it when it starts a coordinator or a leader for a workstream
+([cli.md](cli.md#coordinator-of-a-workstream)). No command, route or screen creates one yet.
 
 - Rules (pure): `packages/core/src/workstream.ts`.
-- File: `packages/server/server/sessions/workstream-store.ts` → `~/.agentistics/workstreams.json`,
-  mode 0600, carried by `agentop backup`.
+- File and sessions ↔ workstream: `packages/server/server/sessions/workstream-store.ts` →
+  `~/.agentistics/workstreams.json`, mode 0600, carried by `agentop backup`.
 
 ## Rules
 

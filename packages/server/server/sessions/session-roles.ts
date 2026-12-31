@@ -420,6 +420,15 @@ export function spawnRoleOrigin(parentId: string | undefined, verified: boolean,
   return 'manual'
 }
 
+/** The `requesterRole` fact of the spawn gate: the stored role of the session that asks. */
+export async function requesterRoleFact(id: string | undefined): Promise<{ requesterRole?: SessionRole }> {
+  if (!id) return {}
+  const { readRegistry } = await import('./registry')
+  const row = (await readRegistry().catch(() => [])).find(m => m.id === id)
+  const role = await storedRoleFor([row?.conversationId, id]).catch(() => undefined)
+  return role ? { requesterRole: role } : {}
+}
+
 /** `spawnRoleOrigin` against the live registry. */
 export async function spawnRoleOriginFor(parentId: string | undefined, verified: boolean): Promise<RoleOrigin> {
   if (!parentId || !verified) return 'manual'
