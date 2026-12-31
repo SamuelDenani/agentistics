@@ -42,18 +42,19 @@
     "ignore": []
   },
   "//limits": "Per-file and per-function shape limits. `block` is a hard ceiling for new or worsened code; `warn` is advisory. Code that already exceeded a limit at baseline time is grandfathered as debt and only blocks if it gets worse.",
+  "//fork-limits": "fileCodeLines, functionLines and complexity only warn in this fork: large upstream files grow with almost every change here, and splitting them would make contributing back harder.",
   "limits": {
     "fileCodeLines": {
       "warn": 150,
-      "block": 300
+      "block": 1000000
     },
     "functionLines": {
       "warn": 45,
-      "block": 80
+      "block": 1000000
     },
     "complexity": {
       "warn": 10,
-      "block": 15
+      "block": 1000000
     },
     "maxDepth": {
       "warn": 4,
