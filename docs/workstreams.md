@@ -46,3 +46,36 @@ unverified_sender`. A body without it is the person.
 Archiving is refused (`live_sessions`, naming them) while the coordinator or a recorded leader runs.
 It never ends a session. Workers a leader started are not recorded in the workstream, so they do not
 hold it.
+
+## Requests
+
+A coordinator or a leader passes a person's request down by reference, never in its own words
+(`server/sessions/workstream-requests.ts`, `person-messages.ts`).
+
+1. `agentistics_person_messages` (`POST /api/person-messages`) lists the person's latest 20 messages
+   in the caller's own conversation, each with a ref: `om-` plus a hash of the conversation, the time
+   and the full text. A turn with no time cannot be referenced.
+2. `agentistics_session_message` with `kind: "request"`, `to`, `ref` and an optional `note`. There is
+   no `body`.
+3. The server resolves the ref, from the caller's conversation or from a request already delivered to
+   the caller's seat, so it crosses levels and a successor can relay what its predecessor received.
+4. The target reads `[from session <id> · request]`, the words quoted whole and unchanged, then the
+   note under its own label. It is never read as the person typing there.
+
+Only two directions exist: a coordinator to the leaders of its workstream, and a leader to the workers
+it opened.
+
+Every refusal delivers and records nothing:
+
+| Code | When |
+|---|---|
+| `ref_required`, `request_has_body`, `ref_without_request` | the call is malformed |
+| `wrong_direction` | any other pair of sessions |
+| `ref_not_found` | the ref is in neither place |
+| `not_from_person` | the turn exists and the person did not write it: an opening briefing, another session's or agentistics' message, a notification |
+| `conversation_unreadable` | the harness has no conversation reader (Hermes), or the session has no linked conversation |
+| `requests_unavailable` | the record could not be written |
+
+Delivered requests are kept in `~/.agentistics/workstream-requests.json` (mode 0600, carried by
+`agentop backup`), under the same file rules as `workstreams.json` below. What the server cannot tell
+apart from the person is in [security.md](security.md#8e-relayed-requests--what-a-reference-proves).

@@ -93,6 +93,7 @@ export const AGENT_TOOL_NAMES = [
   // Session notifications (1)
   'agentistics_session_notify',
   'agentistics_session_message',
+  'agentistics_person_messages',
   'agentistics_chat_image',
   'agentistics_wait',
   'agentistics_checkin_report',
@@ -269,6 +270,10 @@ export const AGENT_TOOL_POLICY: Record<AgentToolName, AgentToolPolicy> = {
   agentistics_session_message: {
     ...GROUPS, risk: 'W', routes: ['POST /api/session-message'],
     reason: 'types a message into another session through the composer path; additive, rate-limited, sender verified',
+  },
+  agentistics_person_messages: {
+    ...GROUPS, risk: 'R', routes: ['POST /api/person-messages'],
+    reason: 'lists what the person wrote in the calling session\'s own conversation, with references; sender verified, no other session can be named',
   },
   agentistics_task_phase: {
     ...TASKS, risk: 'W', routes: ['GET /api/deliveries', 'GET /api/deliveries/:subtask', 'POST /api/deliveries/:subtask', 'POST /api/deliveries/release', 'POST /api/deliveries/reconcile', 'POST /api/deliveries/antigas'],

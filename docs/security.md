@@ -938,6 +938,27 @@ list takes from it), a file the session wrote, opened from the artifacts panel, 
 check-in and thread text (a session wrote those on purpose). Session names on the task board that come
 from a transcript are not covered either.
 
+## 8e. Relayed requests — what a reference proves
+
+A session relays a person's message by reference ([workstreams.md](workstreams.md#requests)). The
+server reads the words out of the conversation itself, so the relaying session cannot reword, shorten
+or invent them. It proves where the text was, not who pressed the keys:
+
+- **A process typing into a terminal cannot be told from the person.** A transcript records a user
+  turn and nothing about its origin. Anything able to type into the session's terminal (another
+  process of the same user, a `tmux send-keys`, agentistics' own composer and prompt routes, which
+  are the person's doors and add no header) writes turns that count as the person's. The same holds
+  for a process that edits the transcript file.
+- What is excluded is what agentistics itself can recognise: a turn carrying a session, flow or
+  agentistics message header anywhere in it, system and harness notifications, and the opening prompt
+  recorded when a proven session started this one.
+- A session started with a prompt and no proven parent (a direct API call, a server flow) has no such
+  record, so its first turn reads as the person's.
+- A message of the person's that quotes a whole message header is refused too. It fails closed.
+- Only the last 5000 turns of a conversation can be referenced.
+- The relayed text reaches the target as a message from a session, so it grants nothing: the target
+  does not treat it as the person typing there, and permission prompts stay the person's to answer.
+
 ## Keeping engine code off the public repository
 
 The engine (`agentistics/agentistics-engine`) is the source of truth for the paths in
