@@ -46,3 +46,12 @@ The paragraph does not change who may authorise opening sessions.
   still never filed on the task itself. This applies to any `aipe/...` task.
 - The agents are the leader's workers: a leader hand-off moves them to the successor, and
   `inheritedLeads` counts the `aipe/<journey>` task as the successor's.
+
+### What an agent delivers
+
+A worker whose task is `aipe/<journey>` (`specialistSourceOfTask`) gets one more briefing line: after
+recording the result where its brief says, it also sends the leader a handback with status, PR link
+and evidence, and a `block` when the status is blocked or escalated. A message to a leader that handed
+off reaches its successor. The board comment is the agent session's, so it carries the agent's name.
+The leader runs `aipe session collect` when an agent stops without a handback. The server never reads
+or writes the AIPE ledger.

@@ -9,7 +9,8 @@ import { basename, join } from 'node:path'
 import { createWorkstream, type SessionRole } from '@agentistics/core'
 import { batch, runSession, start } from './cli-session'
 import { parseSessionArgs } from './cli-parse'
-import { AIPE_LEADER_LINE, contextText, type ContextInput } from './agentistics-context'
+import { AIPE_AGENT_LINE, AIPE_LEADER_LINE, contextText, type ContextInput } from './agentistics-context'
+import { defaultMessageDeps, resetMessageRateLimit, sendSessionMessage, type MessageDeps } from './session-message'
 import { addSession, patchSession, readRegistry } from './registry'
 import { inheritedLeads } from './leader-succession'
 import { __setHarnessAgentsReaderForTest } from './harness-agents-io'
@@ -102,6 +103,17 @@ async function workstream(coordinator: string, policy: Record<string, unknown>, 
   return id
 }
 
+/** The message door with the real registry and board; only the fleet read and the typing are stood in. */
+async function messageDeps(typed: { to: string; text: string }[]): Promise<MessageDeps> {
+  return {
+    ...await defaultMessageDeps(),
+    rows: async () => (await readRegistry()).filter(r => hosted.has(r.id)).map(r => ({ id: r.id, ...(r.conversationId ? { conversationId: r.conversationId } : {}) })) as never,
+    prompt: async (to, text) => { typed.push({ to, text }); return { ok: true } },
+    handbackEvent: async () => {},
+    stampProvenance: async () => {},
+  }
+}
+
 /** Runs `agentop session <args>` as `caller`, and returns the one row it added. */
 async function startAs(caller: string, args: string[]): Promise<ManagedSession> {
   process.env.AGENTOP_MANAGED_ID = caller
@@ -168,6 +180,15 @@ describe('the leader paragraph', () => {
     }
   })
 
+  test('only a worker on an `aipe/<journey>` task is asked for a handback on top of the usual report', () => {
+    const agent: ContextInput = { sessionId: 's1', cwd: '/w', now: 0, role: 'worker', taskId: 't1', taskTitle: 'aipe/j-1', parentId: 'l1' }
+    const lines = contextText(agent).split('\n')
+    expect(lines.filter(l => l === AIPE_AGENT_LINE)).toHaveLength(1)
+    for (const other of [{ taskTitle: 'plain work' }, { role: 'leader' as const }]) expect(contextText({ ...agent, ...other })).not.toContain(AIPE_AGENT_LINE)
+    for (const part of ['kind: handback', 'status, the PR link and the evidence', 'blocked or escalated', 'kind: block']) expect(AIPE_AGENT_LINE).toContain(part)
+    expect(AIPE_LEADER_LINE).toContain('if one stops without sending it, run `aipe session collect`')
+  })
+
   test('other leaders of a workstream are told exactly what they were told before', async () => {
     const coordinator = await session('other-coord', 'coordinator')
     for (const policy of [{}, { specialists: 'none' }, { specialists: 'loopwright' }]) {
@@ -193,7 +214,7 @@ describe('the leader paragraph', () => {
   })
 })
 
-test('agents dispatched by a fake `aipe` are the leader\'s workers, and follow its successor', async () => {
+test('agents dispatched by a fake `aipe` are the leader\'s workers, and hand back to its successor', async () => {
   const coordinator = await session('e2e-coord', 'coordinator')
   const ws = await workstream(coordinator, { specialists: 'aipe' })
   const leader = await startAs(coordinator, ['--role', 'leader', '--workstream', ws])
@@ -206,6 +227,7 @@ test('agents dispatched by a fake `aipe` are the leader\'s workers, and follow i
     expect(await storedRoleFor([agent.conversationId, agent.id])).toBe('worker')
     expect(agent.label).toBe(['Skyler', 'Jesse'][i]!)
     expect(agent.taskId).toBe(task.id)
+    expect(spawned.get(agent.id)).toContain('AIPE opened you for your leader')
   }
   // Each agent is on a subtask of its own, never on the task itself.
   const subtasks = (await openTaskStore().read()).subtasks.filter(s => s.taskId === task.id)
@@ -218,6 +240,21 @@ test('agents dispatched by a fake `aipe` are the leader\'s workers, and follow i
   const rows = await readRegistry()
   expect(agents.map(a => rows.find(r => r.id === a.id)!.parentSessionId)).toEqual([next.id, next.id])
   expect(inheritedLeads(rows, new Set([next.id])).get(next.id)).toContain(task.id)
+
+  // The agents were told the old leader's id: their result still reaches the successor.
+  const typed: { to: string; text: string }[] = []
+  const deps = await messageDeps(typed)
+  resetMessageRateLimit()
+  for (const [agent, kind] of [[agents[0]!, 'handback'], [agents[1]!, 'block']] as const) {
+    const body = `status of ${agent.label}: ${kind}`
+    const sent = await sendSessionMessage(agent.id, { to: leader.conversationId!, kind, body }, deps)
+    expect(sent).toMatchObject({ ok: true, to: next.id, mirrored: true })
+    expect(typed.at(-1)).toEqual({ to: next.id, text: `[from session ${agent.id} · ${kind}]\n${body}` })
+    // The board comment is the agent's own, on its subtask: the board names it by that session's title.
+    const comment = (await openTaskStore().read()).comments.find(c => c.body === body)!
+    expect(comment).toMatchObject({ taskId: task.id, subtaskId: agent.subtaskId, sessionId: agent.id, kind })
+    expect((await readRegistry()).find(r => r.id === comment.sessionId)!.label).toBe(agent.label)
+  }
 })
 
 test('a leader\'s batch on any other task still needs a subtask', async () => {
