@@ -2349,6 +2349,8 @@ export async function spawnManaged(req: {
   const found = requesterRole === 'coordinator' && gate.role === 'leader' ? await workstreams.spawnWorkstream(undefined, req.parentSessionId) : undefined
   const workstream = found?.ok ? found.workstream : undefined
   const predecessorId = req.handoff ? req.parentSessionId : req.inherit?.id ?? req.switchFrom
+  // The briefing below looks `aipe` up: a server with a bare PATH needs the user's bin directories first.
+  adoptUserBinOnPath()
   const ctx = buildSpawnContext(await withPassagem(await withCustodyQueue(await withOwnerRequests({
       ...(await workstreams.workstreamBriefing(storedContextRole.role, { workstream, predecessorId }, backend)),
       ...(relay ? { handoffRelay: relay.section } : {}),

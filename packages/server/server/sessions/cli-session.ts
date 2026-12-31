@@ -7,7 +7,7 @@
  */
 
 import { randomUUID } from 'node:crypto'
-import { dirname, resolve } from 'node:path'
+import { basename, dirname, resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { HERMES_STRUCTURED_ONLY_NOTICE, structuredIntentOf } from './structured-route'
 import { agentisticsMcpLaunch } from '../mcp-launch'
@@ -81,6 +81,7 @@ import { readHarnessAgents } from './harness-agents-io'
 import { planTakeover, type TakeoverRefusal } from './takeover'
 import { applyRoleTitle, deliverStoredRole, ensureSpawnRole, markRoleDelivered, rekeyStoredRole, requesterRoleFact, spawnRoleOriginFor, storedRoleFor } from './session-roles'
 import { claimCoordinator, recordLeader, spawnWorkstream, workstreamBriefing, workstreamHasCoordinator } from './workstream-store'
+import { asksForAipe, specialistSourceOfTask } from './specialists'
 import { ensureClaudeProjectTrusted } from './claude-trust'
 import type { BackendInitialPrompt, BackendSpawn, ManagedSession, SessionBackend, SpawnPlan, SpawnPlanError } from './types'
 import { structuredOnlyNotice } from './spawn-error'
@@ -899,6 +900,27 @@ async function resolveTaskAndAttempts(
 }
 
 /**
+ * A subtask per worker that has none, titled after its directory (AIPE's worktree is
+ * `<journey>-<agent>`), so a second dispatch of the same agent reuses its open one. `null` = the board
+ * refused, and nothing may start.
+ */
+async function fileOnOwnSubtasks(plans: Array<Extract<FilingPlan, { ok: true }>>): Promise<Array<Extract<FilingPlan, { ok: true }>> | null> {
+  const { addSubtask } = await import('./task-web')
+  const book = await openTaskStore().read().catch(() => null)
+  if (!book) return null
+  const out: Array<Extract<FilingPlan, { ok: true }>> = []
+  for (const plan of plans) {
+    if (plan.role !== 'worker' || !plan.taskId || plan.subtaskId) { out.push(plan); continue }
+    const title = basename(plan.cwd)
+    const subtaskId = book.subtasks.find(s => s.taskId === plan.taskId && s.title === title && !s.done)?.id
+      ?? await addSubtask(plan.taskId, title, { bySession: true })
+    if (!subtaskId) return null
+    out.push({ ...plan, subtaskId })
+  }
+  return out
+}
+
+/**
  * `agentop session batch` — start several sessions at once, all filed under one task.
  *
  * The command an ASSISTANT drives. Every session is started detached, because a batch by definition
@@ -931,6 +953,9 @@ export async function batch(
   if (!cmd.task && !parentRow?.taskId) { console.error('batch needs --task or a verified parent filed on a task.'); return 1 }
   const PENDING_ID = 't-pending-batch'
   const liveIds = await liveIdsOf(backend)
+  // `aipe session dispatch` names only its task: each agent gets a subtask of its own below, so that a
+  // worker is still never filed on the task itself.
+  const ownSubtasks = !cmd.subtask && !!specialistSourceOfTask(cmd.task)
   const planAll = async (taskRef: string, pending: boolean): Promise<Array<Extract<FilingPlan, { ok: true }>> | Extract<FilingPlan, { ok: false }>> => {
     const plans: Array<Extract<FilingPlan, { ok: true }>> = []
     for (const spec of cmd.specs) {
@@ -942,6 +967,7 @@ export async function batch(
         // Earlier specs of this batch already occupy their directories.
         extraLiveCwds: plans.map(x => x.cwd),
         ...(pending ? { pendingTask: { id: PENDING_ID, title: cmd.task } } : {}),
+        ...(ownSubtasks ? { subtaskToCome: true } : {}),
       })
       if (!p.ok) {
         const display = (text: string) => text.split(PENDING_ID).join(`"${cmd.task}" (new)`)
@@ -1014,6 +1040,11 @@ export async function batch(
     // The plans were made against the stand-in: stamp the real id.
     plans = plans.map(p => ({ ...p, taskId: resolved.taskId }))
   }
+  if (ownSubtasks) {
+    const filed = await fileOnOwnSubtasks(plans)
+    if (!filed) { console.error('Not started: a subtask for each agent could not be created on the board.'); return 1 }
+    plans = filed
+  }
   const parentLink = await parentLinkOf(callerSessionId(), { followHandoff: true })
   const parentSessionId = parentLink.parentSessionId
   const parentVerified = await callerHoldsIdentity(callerSessionId())
@@ -1038,7 +1069,9 @@ export async function batch(
     const specMode = (await resolveAutonomousMode(spec.harness, spec.mode, away, parentRow?.mode)).mode
     const batchRole = g.ok ? g.role : undefined
     const role = batchRole ? await ensureSpawnRole([offeredConversationId, id], batchRole, undefined, await spawnRoleOriginFor(parentSessionId, parentVerified)) : undefined
-    const ctx = buildSpawnContext({ ...(await resolveContextBrowser(spec.harness)), ...(await resolveContextAway(away)), sessionId: id, cwd, harness: spec.harness, lang, ...(await folderCtxFor(filing.folderId)), ...(await resolveContextParent(parentSessionId)), ...(role ? { role } : await resolveContextRole(id, offeredConversationId)), ...(await resolveContextTask(filing.taskId, filing.subtaskId, cmd.task)) })
+    // A batch-opened leader gets its workstream lines only where they carry the specialists paragraph.
+    const specialists = workstream && asksForAipe(workstream.policy) ? await workstreamBriefing(role, { workstream }, backend) : {}
+    const ctx = buildSpawnContext({ ...specialists, ...(await resolveContextBrowser(spec.harness)), ...(await resolveContextAway(away)), sessionId: id, cwd, harness: spec.harness, lang, ...(await folderCtxFor(filing.folderId)), ...(await resolveContextParent(parentSessionId)), ...(role ? { role } : await resolveContextRole(id, offeredConversationId)), ...(await resolveContextTask(filing.taskId, filing.subtaskId, cmd.task)) })
     const account = decideSpawnAccount({
       harness: spec.harness, ...(spec.account ? { requested: spec.account } : {}), agentCaller, context: accountContext,
     })

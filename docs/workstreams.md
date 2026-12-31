@@ -21,3 +21,28 @@ instructions, one coordinator session at a time and the leaders it opened. The c
   by a read. If it cannot be moved, the write is refused.
 - Unknown fields survive a read and a write. A file with a higher `version` is read-only.
 - Archiving keeps all the data. There is no delete.
+
+## AIPE specialists
+
+A workstream with `policy.specialists: "aipe"` lets its leaders open [AIPE](https://github.com/blpsoares/aipe)
+agents as ordinary workers. There is no new role, and agentistics never runs AIPE nor reads or writes
+its files. Nothing sets the policy yet but the file itself.
+
+The leader's briefing gets one extra paragraph (`AIPE_LEADER_LINE`):
+
+1. It prepares the journey and sends the spec to the coordinator (`agentistics_session_message`, kind
+   `question`).
+2. After the yes it runs `aipe journey spec --approve --journey <id>` and comments on its board task:
+   approved by the workstream's coordinator, the coordinator's session id, the spec version. The person
+   is never named as the approver.
+3. It runs `aipe session dispatch` and follows with `aipe session collect`.
+
+The paragraph does not change who may authorise opening sessions.
+
+- No `aipe` on PATH: the paragraph is left out and the start prints
+  `specialists: unavailable (...)` (stderr of `agentop session`, or the server log).
+- `dispatch` runs `agentop session batch --task aipe/<journey>` and names no subtask, so agentistics
+  creates one per agent, titled after its directory, and reuses it while it is not done. A worker is
+  still never filed on the task itself. This applies to any `aipe/...` task.
+- The agents are the leader's workers: a leader hand-off moves them to the successor, and
+  `inheritedLeads` counts the `aipe/<journey>` task as the successor's.
