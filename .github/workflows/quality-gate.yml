@@ -1,0 +1,138 @@
+name: Quality gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
+  push:
+    branches: [work]
+  workflow_dispatch:
+
+# One run per PR. A new push supersedes the previous run, which matters when an
+# agent is pushing fixes in a tight loop. A label other than `run-gate` gets a
+# group of its own, so that adding one cannot cancel a gate that is running.
+concurrency:
+  group: quality-gate-${{ github.event.action == 'labeled' && github.event.label.name != 'run-gate' && github.run_id || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  quality-gate:
+    # On a public repo, where Actions minutes are free, CI scores every push.
+    # On a private one it scores a PR when somebody adds the `run-gate` label,
+    # and the other pushes get their verdict from .githooks/pre-push. A skipped
+    # job uses no runner and no minutes.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.label.name == 'run-gate' ||
+      (github.event.action != 'labeled' && !github.event.repository.private)
+    # GitHub counts a skipped job as a passing required check. Branch
+    # protection requires `Quality gate`, so only a job that runs may carry
+    # that name. The condition is the one above. GitHub shows a skipped job
+    # under the text of this expression, unevaluated, which is why it opens
+    # with words meant for a reader.
+    name: >-
+      ${{ 'Gate not requested, add the run-gate label' && (github.event_name == 'workflow_dispatch' ||
+      github.event.label.name == 'run-gate' ||
+      (github.event.action != 'labeled' && !github.event.repository.private))
+      && 'Quality gate' || 'Quality gate not requested' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # corepack activates the pnpm/yarn version pinned by the host's
+      # `packageManager` field. It is a no-op on an npm host, so it is
+      # unconditional rather than guarded on a lockfile.
+      - name: Enable corepack
+        run: corepack enable
+
+      # Run by the Node the runner comes with. It only reads the project's files.
+      - name: Choose the Node version
+        id: node
+        run: node .loopwright/scripts/node-version.mjs
+
+      # cache: npm with a two-path cache-dependency-path stays valid even on a
+      # host with no package-lock.json (e.g. a yarn/pnpm project): the second
+      # path, .loopwright/package-lock.json, is always vendored and always
+      # present, so setup-node's cache-key hash always has at least one real
+      # lockfile to match against. It only fails if NEITHER path resolves.
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            .loopwright/package-lock.json
+
+      - name: Check the Node version
+        run: node .loopwright/scripts/node-version.mjs --check
+
+      # This repo installs with Bun (bun.lock), and tsc needs the generated type stub.
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install host dependencies
+        run: |
+          bun install --frozen-lockfile
+          bun run stub
+
+      - name: Install engine dependencies
+        run: npm ci
+        working-directory: .loopwright
+
+      - name: Engine unit tests
+        if: github.repository == 'SamuelDenani/loopwright'
+        run: npx vitest run
+        working-directory: .loopwright
+
+      # Collectors write reports and exit 0; the gate is the only failing step.
+      - name: Collect reports
+        run: node .loopwright/scripts/run-report.mjs --all
+
+      - name: Quality gate
+        id: gate
+        continue-on-error: true
+        run: node .loopwright/scripts/quality-gate.mjs
+
+      - name: Installer smoke test
+        if: github.repository == 'SamuelDenani/loopwright'
+        run: bash .loopwright/tests/installer.test.sh
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-reports-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .loopwright/reports/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Sticky PR comment
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node .loopwright/scripts/sticky-comment.mjs .loopwright/reports/quality-gate.md
+
+      - name: Enforce verdict
+        if: steps.gate.outputs.verdict == 'block' || steps.gate.outcome == 'failure'
+        run: |
+          echo "Quality gate blocked this PR: ${{ steps.gate.outputs.blocking }} blocker(s)."
+          exit 1
+
+      # Removed so that adding it again asks for another run.
+      - name: Clear the run-gate label
+        if: always() && github.event.label.name == 'run-gate'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X DELETE "repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}/labels/run-gate" || true
