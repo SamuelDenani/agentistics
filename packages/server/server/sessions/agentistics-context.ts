@@ -67,6 +67,10 @@ export interface ContextInput {
    * (`withCustodyDiscovery`). Discovery only — the custody tick's assignment message is what gives custody. Leaders only.
    */
   custodyQueue?: string
+  /** A coordinator's workstream, with the leaders that are running. */
+  workstream?: { name: string; subject: string; instructions: string; leaders: readonly { id: string; title?: string }[] }
+  /** The coordinator a leader hands back to. */
+  coordinator?: { id: string; workstream: string }
 }
 
 /** One line, stated once: who wins when two instructions disagree. */
@@ -226,7 +230,16 @@ export function contextText(i: ContextInput): string {
   }
   if (i.folder && !worker) lines.push(`Your sidebar folder: ${i.folder.path}${i.folder.siblings.length > 0 ? `. ${i.folder.top ? 'Sub-folders' : 'Sibling folders'}: ${i.folder.siblings.join(', ')}` : ''}. ${coordinator ? 'Leaders' : 'Workers'} you open go in the matching folder.`)
   else if (i.folder) lines.push(`Your sidebar folder: ${i.folder.path}.`)
-  if (i.parentId) {
+  if (i.workstream && coordinator) {
+    const w = i.workstream
+    const leaders = w.leaders.map(l => `${l.id}${l.title ? ` ("${l.title}")` : ''}`).join(', ')
+    lines.push(`You coordinate the workstream "${w.name}".${w.subject ? ` Subject: ${w.subject}` : ''}`)
+    if (w.instructions) lines.push(`Workstream instructions:\n${w.instructions}`)
+    lines.push(`Its running leaders: ${leaders || 'none'}.`)
+  }
+  if (i.coordinator && i.role === 'leader') {
+    lines.push(`The coordinator of your workstream "${i.coordinator.workstream}" is session ${i.coordinator.id}. When you finish, get blocked or need a decision, hand back to it with agentistics_session_message (kind: handback | block | question) — not to the user.`)
+  } else if (i.parentId) {
     lines.push(
       `You were started by session ${i.parentId}${i.parentTitle ? ` ("${i.parentTitle}")` : ''}. When you finish, get blocked or need a decision, report to it with agentistics_session_message (kind: handback | block | question) — not to the user — and keep working only on what it asked.`,
     )

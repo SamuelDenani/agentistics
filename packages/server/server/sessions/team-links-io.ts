@@ -22,6 +22,8 @@ export interface HandoffDeps {
   patchMany: (ids: readonly string[], patch: Parameters<typeof patchSessions>[1]) => Promise<number>
   recordLink: (parentId: string, childId: string, captured: CapturedRelay | undefined, parentSeq?: number) => Promise<void>
   now: () => number
+  /** The workstream record follows the replaced session (`workstream-store.ts`). */
+  replaceSession?: (oldId: string, newId: string) => Promise<void>
 }
 
 const defaultHandoffDeps = async (): Promise<HandoffDeps> => ({
@@ -30,7 +32,12 @@ const defaultHandoffDeps = async (): Promise<HandoffDeps> => ({
   patchMany: patchSessions,
   recordLink: (await import('./handoff-relay-io')).recordHandoffLink,
   now: Date.now,
+  replaceSession: (await import('./workstream-store')).replaceSession,
 })
+
+async function followInWorkstream(d: HandoffDeps, oldId: string, newId: string): Promise<void> {
+  try { await d.replaceSession?.(oldId, newId) } catch (e) { console.error(`[workstreams] ${oldId} -> ${newId} not recorded: ${String(e)}`) }
+}
 
 export interface HandoffOutcome {
   /** Rows moved into the successor's team. */
@@ -53,6 +60,7 @@ export async function completeLeaderHandoff(
   const pred = rows.find(r => r.id === predecessorId)
   const succ = rows.find(r => r.id === successorId)
   if (!pred || !succ) return { moved: 0, retireRequested: false }
+  await followInWorkstream(d, predecessorId, successorId)
   const plan = planHandoffReparent(rows, pred, succ)
   const moved = plan.children.length ? await d.patchMany(plan.children, plan.childPatch).catch(() => 0) : 0
   if (plan.successorPatch) await d.patch(successorId, plan.successorPatch).catch(() => false)
@@ -75,6 +83,8 @@ export async function reparentLeaderWorkers(
   const pred = rows.find(r => r.id === predecessorId)
   const succ = rows.find(r => r.id === successorId)
   if (!pred || !succ) return 0
+  // The book's passage replaces a leader without linking the rows: this is its only write.
+  await followInWorkstream(d, predecessorId, successorId)
   const plan = planHandoffReparent(rows, pred, succ)
   return plan.children.length ? await d.patchMany(plan.children, plan.childPatch).catch(() => 0) : 0
 }
@@ -86,6 +96,7 @@ export async function completeReopenReparent(replacedId: string, freshId: string
   const replaced = rows.find(r => r.id === replacedId)
   const fresh = rows.find(r => r.id === freshId)
   if (!replaced || !fresh || replacedId === freshId) return 0
+  await followInWorkstream(d, replacedId, freshId)
   const plan = planReopenReparent(rows, replaced, fresh)
   return plan.children.length ? await d.patchMany(plan.children, plan.childPatch).catch(() => 0) : 0
 }

@@ -9,10 +9,11 @@ import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
-  WORKSTREAMS_VERSION, addLeader, emptyWorkstreamsDoc, parseWorkstreamsDoc, resolveWorkstream, setCoordinator,
-  type Workstream, type WorkstreamError, type WorkstreamResult, type WorkstreamsDoc,
+  WORKSTREAMS_VERSION, addLeader, emptyWorkstreamsDoc, parseWorkstreamsDoc, resolveWorkstream, setCoordinator, swapSession,
+  type SessionRole, type Workstream, type WorkstreamError, type WorkstreamResult, type WorkstreamsDoc,
 } from '@agentistics/core'
 import { AGENTISTICS_DATA_DIR } from '../config'
+import type { ContextInput } from './agentistics-context'
 import { durableWrite, renameSynced } from '../durable-file'
 import { pidAlive, withFileLock } from './file-lock'
 import { readRegistry } from './registry'
@@ -179,4 +180,93 @@ export async function recordLeader(workstreamId: string, sessionId: string, data
   const r = await mutateWorkstreams(doc => addLeader(doc, workstreamId, sessionId, new Date().toISOString()), dataDir)
     .catch((e: unknown) => ({ ok: false as const, error: String(e) }))
   if (!r.ok) console.error(`[workstreams] leader ${sessionId} could not be listed in ${workstreamId}: ${r.error}`)
+}
+
+/**
+ * A session moved to a new row: the record follows it. Best effort and logged, never a reason to fail the
+ * replacement; a missed write is still found by `currentLeaderId` when the record is read.
+ */
+export async function replaceSession(oldId: string, newId: string, dataDir?: string): Promise<void> {
+  try {
+    const rows = await readRegistry()
+    // `oldId`, and any older id of the same chain whose own swap was missed.
+    const isOld = (id: string): boolean => id === oldId || currentLeaderId(rows, id) === newId
+    const swap = (doc: WorkstreamsDoc) => swapSession(doc, isOld, newId, new Date().toISOString())
+    const { doc } = await readWorkstreams(dataDir)
+    if (swap(doc) === doc) return // no workstream names it: no lock, no write
+    const r = await mutateWorkstreams(latest => ({ ok: true, doc: swap(latest), workstream: latest.workstreams[0]! }), dataDir)
+    if (!r.ok) console.error(`[workstreams] ${oldId} -> ${newId} not recorded: ${r.error}`)
+  } catch (e) {
+    console.error(`[workstreams] ${oldId} -> ${newId} not recorded: ${String(e)}`)
+  }
+}
+
+/** PURE. The workstream `sessionId` is a leader of. */
+export function ledBy(doc: WorkstreamsDoc, rows: readonly TeamRow[], sessionId: string): Workstream | undefined {
+  const current = currentLeaderId(rows, sessionId)
+  return doc.workstreams.find(w => w.leaderSessionIds.some(id => currentLeaderId(rows, id) === current))
+}
+
+/** Is `successorId` the recorded coordinator that `predecessorId` was replaced by? */
+export async function replacesCoordinator(predecessorId: string, successorId: string, dataDir?: string): Promise<boolean> {
+  const rows = await readRegistry()
+  const { doc } = await readWorkstreams(dataDir)
+  const mine = coordinatedBy(doc, rows, successorId)
+  return !!mine && coordinatedBy(doc, rows, predecessorId)?.id === mine.id
+}
+
+export interface WorkstreamLeader { id: string; conversationId?: string; title?: string; ended: boolean }
+
+/** PURE. The leaders of `w` under their current rows; one that ended stays listed, marked. */
+export function workstreamLeaders(
+  w: Pick<Workstream, 'leaderSessionIds'>,
+  rows: readonly (TeamRow & { label?: string | undefined; task?: string | undefined })[],
+  live: ReadonlySet<string> | undefined,
+): WorkstreamLeader[] {
+  const out = new Map<string, WorkstreamLeader>()
+  for (const stored of w.leaderSessionIds) {
+    const id = currentLeaderId(rows, stored)
+    const row = rows.find(r => r.id === id)
+    const title = row?.label || row?.task
+    out.set(id, {
+      id,
+      ...(row?.conversationId ? { conversationId: row.conversationId } : {}),
+      ...(title ? { title } : {}),
+      ended: !row || !!row.endedAt || (!!live && !live.has(id)),
+    })
+  }
+  return [...out.values()]
+}
+
+/**
+ * What a starting coordinator or leader is told about its workstream: the one it is born into, else the
+ * one the session it replaces was in. A record that cannot be read costs the lines, never the start.
+ */
+export async function workstreamBriefing(
+  role: SessionRole | undefined,
+  of: { workstream?: Workstream | undefined; predecessorId?: string | undefined },
+  backend: Backend,
+  dataDir?: string,
+): Promise<Pick<ContextInput, 'workstream' | 'coordinator'>> {
+  if (role !== 'coordinator' && role !== 'leader') return {}
+  try {
+    const rows = await readRegistry()
+    const { doc } = await readWorkstreams(dataDir)
+    const find = role === 'coordinator' ? coordinatedBy : ledBy
+    const w = of.workstream ?? (of.predecessorId ? find(doc, rows, of.predecessorId) : undefined)
+    if (!w) return {}
+    const live = await liveIdsOf(backend)
+    if (role === 'coordinator') {
+      const leaders = workstreamLeaders(w, rows, live).filter(l => !l.ended)
+        .map(l => ({ id: l.conversationId ?? l.id, ...(l.title ? { title: l.title } : {}) }))
+      return { workstream: { name: w.name, subject: w.subject, instructions: w.instructions, leaders } }
+    }
+    const current = w.coordinatorSessionId ? currentLeaderId(rows, w.coordinatorSessionId) : undefined
+    const row = rows.find(r => r.id === current)
+    if (!row || row.endedAt || (live && !live.has(row.id))) return {}
+    return { coordinator: { id: row.conversationId ?? row.id, workstream: w.name } }
+  } catch (e) {
+    console.error(`[workstreams] the briefing goes without its workstream: ${String(e)}`)
+    return {}
+  }
 }

@@ -80,7 +80,7 @@ import { reportFreshSpawn } from './spawn-report'
 import { readHarnessAgents } from './harness-agents-io'
 import { planTakeover, type TakeoverRefusal } from './takeover'
 import { applyRoleTitle, deliverStoredRole, ensureSpawnRole, markRoleDelivered, rekeyStoredRole, requesterRoleFact, spawnRoleOriginFor, storedRoleFor } from './session-roles'
-import { claimCoordinator, recordLeader, spawnWorkstream, workstreamHasCoordinator } from './workstream-store'
+import { claimCoordinator, recordLeader, spawnWorkstream, workstreamBriefing, workstreamHasCoordinator } from './workstream-store'
 import { ensureClaudeProjectTrusted } from './claude-trust'
 import type { BackendInitialPrompt, BackendSpawn, ManagedSession, SessionBackend, SpawnPlan, SpawnPlanError } from './types'
 import { structuredOnlyNotice } from './spawn-error'
@@ -643,7 +643,7 @@ async function startSession(
   const relay = handoffParentRow
     ? await import('./handoff-relay-io').then(m => m.captureHandoffRelay(handoffParentRow)).catch(() => undefined)
     : undefined
-  const ctx = buildSpawnContext(await withPassagem(await withCustodyQueue(await withOwnerRequests({ ...(relay ? { handoffRelay: relay.section } : {}), ...(await resolveContextBrowser(cmd.harness)), ...(cmd.handoff ? { handoffTakeover: true } : {}), ...(await resolveContextAway(away)), sessionId: id, cwd, harness: cmd.harness, lang, ...(await folderCtxFor(folderId)), ...(await resolveContextTaskByRef(filing.taskId, filing.subtaskId)), ...(await resolveContextParent(parentSessionId)), ...(role ? { role } : await resolveContextRole(id, offeredConversationId)) })), !!cmd.handoff, cmd.handoffFile ? { handoffFile: cmd.handoffFile } : {}))
+  const ctx = buildSpawnContext(await withPassagem(await withCustodyQueue(await withOwnerRequests({ ...(relay ? { handoffRelay: relay.section } : {}), ...(await resolveContextBrowser(cmd.harness)), ...(cmd.handoff ? { handoffTakeover: true } : {}), ...(await resolveContextAway(away)), sessionId: id, cwd, harness: cmd.harness, lang, ...(await folderCtxFor(folderId)), ...(await resolveContextTaskByRef(filing.taskId, filing.subtaskId)), ...(await resolveContextParent(parentSessionId)), ...(role ? { role } : await resolveContextRole(id, offeredConversationId)), ...(await workstreamBriefing(role, { workstream, predecessorId: cmd.handoff ? parentSessionIdForPlan : undefined }, backend)) })), !!cmd.handoff, cmd.handoffFile ? { handoffFile: cmd.handoffFile } : {}))
   // PLAN.ACCOUNTS D3 — one decision for every door (`spawn-account.ts`). An agent is asking when
   // this command runs inside a pane that can prove its identity.
   const agentCaller = await callerHoldsIdentity(callerSessionId())

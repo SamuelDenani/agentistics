@@ -20,7 +20,7 @@ const SERVER = join(import.meta.dir, '../../../server/server')
 // retirePredecessor refusal codes: returned to the calling tool (session-roles.ts), never notified.
 const PLAN_CODES = new Set([
   'handoff_pending', 'working',
-  'not_own', 'not_leader_target', 'different_task', 'not_live', 'no_task', 'self', 'no_such_session', 'not_wired', 'dirty_worktrees',
+  'not_own', 'not_leader_target', 'not_coordinator_target', 'different_workstream', 'different_task', 'not_live', 'no_task', 'self', 'no_such_session', 'not_wired', 'dirty_worktrees',
   // DSL.TIPO-SESSAO spawn-gate refusals: returned to the spawning door in plain words, never notified.
   'gate_failed', 'gate_refused',
   // DOCKER.AMBIENTES S2 verdicts: printed on stderr by `agentop run` / `agentop env install`, never notified.

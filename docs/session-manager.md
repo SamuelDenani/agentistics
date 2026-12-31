@@ -862,6 +862,21 @@ parent's same task without `--handoff` is refused with that command. Starting a 
 task is allowed. Setting a role to leader warns when another live leader already leads that task;
 it does not block the change.
 
+### Workstream links
+
+A [workstream](workstreams.md) records its coordinator and leaders by managed id. When one of them
+moves to a new row (hand-off, reopen, account or assistant switch, or the delivery book's leader
+passage) the record takes the new id. That write is best effort and never fails the replacement: a
+reader also follows each stored id to its current row. A leader that ends stays listed, as ended.
+
+- `--handoff` from a coordinator produces a coordinator, briefed with the workstream's name, subject,
+  instructions and running leaders.
+- A leader's briefing names the running coordinator as the session to hand back to.
+- A coordinator can pass `retirePredecessor` only for the coordinator it replaced in its own
+  workstream.
+
+A coordinator is never another session's child, so who opened a leader lives only in the workstream.
+
 Filing is checked again after registry creation and before the process starts. A filing failure
 prevents the worker's first prompt from running. Permission or read-only filesystem errors at the
 session CLI boundary exit non-zero with the affected path and instructions to make the data directory
