@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { AUTONOMOUS_ON_RULE, HARNESS_ORDER } from '@agentistics/core'
+import { AUTONOMOUS_ON_RULE, HARNESS_ORDER, LEADER_RULE_ITEMS, missingCoordinatorItems, missingLeaderItems } from '@agentistics/core'
 import {
   CONTEXT_CLOSE, CONTEXT_HEADER, CONTEXT_LABEL, CONTEXT_OPEN, CONTEXT_SENT_NOTE, contextBlock, contextText, splitContextBlock, stripContextTurns,
   type ContextInput,
@@ -488,4 +488,27 @@ describe('OPENCODE.PAPÉIS — the session verb is named for every harness', () 
 test('the context text does not advertise the flow tools', () => {
   const text = contextText({ sessionId: 's', cwd: '/w', role: 'worker' } as Parameters<typeof contextText>[0])
   expect(text).not.toMatch(/agentistics_flow_(run|status)/)
+})
+
+describe('coordinator briefing', () => {
+  const NOW = Date.parse('2026-10-12T03:00:00.000Z')
+  const away = { on: true, since: '2026-10-12T02:00:00.000Z', until: '2026-10-12T12:00:00.000Z', authorised: ['releases' as const], maxWorkers: 6, topCaps: {} }
+  const input: ContextInput = { sessionId: 's1', cwd: '/w', role: 'coordinator', now: NOW, toolNames: ['agentistics_plan_limits'], taskId: 't1', folder: { path: 'A', siblings: [] }, ownerRequests: 'OWNER REQUESTS', custodyQueue: 'CUSTODY QUEUE' }
+  for (const [name, i] of [['present', input], ['away', { ...input, away }]] as const) {
+    test(`${name}: its rules and no leader rule, no Becoming leader, no worker talk`, () => {
+      for (const lang of ['en', 'pt'] as const) {
+        const t = contextText({ ...i, lang })
+        expect(missingCoordinatorItems(t)).toEqual([])
+        expect(missingLeaderItems(t)).toHaveLength(LEADER_RULE_ITEMS.length)
+        for (const w of ['Becoming leader', 'Opening workers', 'Workers you open', 'cadence.parallel', 'OWNER REQUESTS', 'CUSTODY QUEUE', 'If you are or become']) expect(t).not.toContain(w)
+        expect(t).toContain('--role leader --bg')
+        expect(t).toContain('Leaders you open go in the matching folder')
+      }
+    })
+  }
+  test('away: told what is authorised, not to report to a starter', () => {
+    const t = contextText({ ...input, away })
+    expect(t).toContain('Open leaders within these authorisations')
+    expect(t).not.toContain('report ONLY')
+  })
 })

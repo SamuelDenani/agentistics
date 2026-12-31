@@ -16,8 +16,7 @@
 import {
   applyEnvChoice, decideEnvBackend, envOfferKey, envOsOf, installHint, resolveEnvChoice, resolveEnvImage, ENV_IMAGES,
   type DockerFacts, type EnvBackend, type EnvBackendPrefs, type EnvChoiceSource, type EnvDecision, type EnvInstallHint,
-  type EnvOs, type EnvPlatformState, type EnvUseError,
-} from '@agentistics/core'
+  type EnvOs, type EnvPlatformState, type EnvUseError, type SessionRole } from '@agentistics/core'
 
 export interface EnvDeps {
   flag: () => boolean
@@ -27,7 +26,7 @@ export interface EnvDeps {
   /** Writes ONE patch through the preferences write chain (never read-then-write here). */
   writePrefs: (mutate: (current: { envBackend?: EnvBackendPrefs }) => Record<string, unknown> | undefined) => Promise<void>
   verify: (id: unknown, token: unknown) => Promise<string | null>
-  roleOf: (managedId: string) => Promise<'leader' | 'worker' | undefined>
+  roleOf: (managedId: string) => Promise<SessionRole | undefined>
   /** WHO is calling, read from the connection itself (never the body). Absent or anything but `person` refuses a write. */
   caller?: () => Promise<'person' | 'session' | 'unknown'>
   now: () => number

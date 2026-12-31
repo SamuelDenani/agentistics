@@ -73,7 +73,7 @@ export function parseSystemEvent(raw: string): SystemEvent | null {
       return { kind: 'rename', body: invocation.args }
     }
     // Match the entire historical producer output, never a mention of its marker in typed prose.
-    if ((['leader', 'worker', null] as const).some(role =>
+    if ((['leader', 'worker', 'coordinator', null] as const).some(role =>
       normalized.trim() === `[agentistics] your role is now ${role ? role.toUpperCase() : 'AUTO'} — ${roleLine(role)}`,
     )) return { kind: 'role', body: normalized.trim() }
     const noq = LEGACY_NOQ.exec(normalized)

@@ -1,8 +1,9 @@
-import { Crown, Sparkles } from 'lucide-react'
+import { Crown, Network, Sparkles } from 'lucide-react'
+import type { SessionRole } from '@agentistics/core'
 import type { CSSProperties } from 'react'
 
-/** What a row is, as the icon beside it says it: the leader's crown, the worker's tools, the quiet auto mark. */
-export type RoleIconKind = 'leader' | 'worker' | 'auto'
+/** What a row is, as the icon beside it says it: the leader's crown, the worker's tools, the coordinator's tree, the quiet auto mark. */
+export type RoleIconKind = SessionRole | 'auto'
 
 /** Crossed wrench and screwdriver — lucide has a Wrench and no crossed pair, so this is drawn in its 24×24 stroke style. */
 export function WorkerTools({ size = 14, style }: { size?: number; style?: CSSProperties }) {
@@ -23,11 +24,19 @@ export const ROLE_COLOR: Record<RoleIconKind, string> = {
   leader: 'var(--accent-purple)',
   // The same cyan the role chip and the role menu already give a worker.
   worker: 'var(--accent-cyan)',
+  coordinator: 'var(--accent-green)',
   auto: 'var(--text-tertiary)',
 }
 
+const ROLE_LABEL: Record<RoleIconKind, { en: string; pt: string }> = {
+  leader: { en: 'leader', pt: 'líder' },
+  worker: { en: 'worker', pt: 'worker' },
+  coordinator: { en: 'coordinator', pt: 'coordenador' },
+  auto: { en: 'automatic role', pt: 'papel automático' },
+}
+
 export function roleLabel(kind: RoleIconKind, pt: boolean): string {
-  return kind === 'leader' ? (pt ? 'líder' : 'leader') : kind === 'worker' ? (pt ? 'worker' : 'worker') : (pt ? 'papel automático' : 'automatic role')
+  return ROLE_LABEL[kind][pt ? 'pt' : 'en']
 }
 
 /** One role icon, the same size and alignment wherever the crown used to stand alone. */
@@ -36,7 +45,7 @@ export function RoleIcon({ kind, size, pt, style }: { kind: RoleIconKind; size: 
   const css: CSSProperties = { flexShrink: 0, color: ROLE_COLOR[kind], ...style }
   return (
     <span data-role-icon={kind} title={label} role="img" aria-label={label} style={{ display: 'inline-flex', flexShrink: 0, ...css }}>
-      {kind === 'leader' ? <Crown size={size} aria-hidden /> : kind === 'worker' ? <WorkerTools size={size} /> : <Sparkles size={size} aria-hidden />}
+      {kind === 'leader' ? <Crown size={size} aria-hidden /> : kind === 'worker' ? <WorkerTools size={size} /> : kind === 'coordinator' ? <Network size={size} aria-hidden /> : <Sparkles size={size} aria-hidden />}
     </span>
   )
 }

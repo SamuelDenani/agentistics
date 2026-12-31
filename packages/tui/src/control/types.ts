@@ -7,7 +7,7 @@
  * lets the whole surface be rewritten without changing a single behaviour.
  */
 
-import type { ActivitySignal, Baseline, CanonicalMode, HarnessId, KillEndReason, ProjectKind, SessionConversationLink, SessionMode } from '@agentistics/core'
+import type { ActivitySignal, Baseline, CanonicalMode, HarnessId, KillEndReason, ProjectKind, SessionConversationLink, SessionMode, SessionRole } from '@agentistics/core'
 import type { CliLang } from './lang'
 import type { GithubSection } from './backup'
 import type { SearchFields, SearchScope } from './search-scope'
@@ -2017,7 +2017,7 @@ export interface SpawnSessionRequest {
   /** A hand-off-book passage (server-set): no spawn-time re-root / retire; the book confirm retires. */
   bookPassage?: boolean
   /** Explicit briefing role for CLI/web callers. */
-  role?: 'leader' | 'worker'
+  role?: SessionRole
   /** Per-session autonomous mode: on, off, or inherit a verified away parent's (absent = inherit). */
   away?: boolean | 'inherit'
   prompt?: string

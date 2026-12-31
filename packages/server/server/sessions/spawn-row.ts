@@ -7,7 +7,7 @@
  * (`spawn-row.test.ts` is the table that holds it).
  */
 
-import { hasRolePrefix } from '@agentistics/core'
+import { hasRolePrefix, type SessionRole } from '@agentistics/core'
 import type { ManagedSession } from './types'
 import type { FilingPlan } from './spawn-filing'
 import type { SpawnFilingRequest } from './spawn-filing-io'
@@ -16,17 +16,17 @@ type OkPlan = Extract<FilingPlan, { ok: true }>
 
 /** A person has no inferred role; parented spawns are workers, hand-offs are leaders. */
 export function spawnRole(o: {
-  explicit?: 'worker' | 'leader' | undefined
+  explicit?: SessionRole | undefined
   leaderPrefix?: boolean | undefined
   hasParent?: boolean | undefined
   handoff?: boolean | undefined
-}): 'worker' | 'leader' | undefined {
+}): SessionRole | undefined {
   return o.handoff ? 'leader' : o.explicit ?? (o.leaderPrefix ? 'leader' : o.hasParent ? 'worker' : undefined)
 }
 
 /** The exact filing request used by the web, TUI and VS Code host. Pure for behavioural tests. */
 export function spawnSessionFilingRequest(req: {
-  role?: 'worker' | 'leader' | undefined
+  role?: SessionRole | undefined
   parentSessionId?: string | undefined
   parentVerified?: boolean | undefined
   harness?: string | undefined
@@ -70,7 +70,7 @@ export function filingJson(plan: OkPlan): {
   folder: { id: string; path: string; source: OkPlan['folderSource'] } | null
   cwd: string
   crossRepo?: string
-  role: 'worker' | 'leader' | null
+  role: SessionRole | null
   warnings: OkPlan['warnings']
 } {
   return {

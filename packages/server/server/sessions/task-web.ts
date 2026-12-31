@@ -459,7 +459,7 @@ export async function liveDeliveries(filters: LiveFilters = {}, io: LiveDeliveri
   let fleetRead: 'ok' | 'unknown' = 'ok'
   try {
     const { readLiveFleet } = await import('./fleet-web')
-    const { loadRoles, defaultRoleDeps, roleOfRow, rolesDocUnreadable, leadsOfRows } = await import('./session-roles')
+    const { loadRoles, defaultRoleDeps, leaderIdsOf, rolesDocUnreadable, leadsOfRows } = await import('./session-roles')
     const { registryUnreadable } = await import('./registry')
     const fleet = await (io.readFleet ?? readLiveFleet)('en')
     rows = fleet.map(r => liveRowOf(r))
@@ -468,7 +468,7 @@ export async function liveDeliveries(filters: LiveFilters = {}, io: LiveDeliveri
     const rolesUnreadable = await rolesDocUnreadable((await import('../config')).AGENTISTICS_DATA_DIR)
     const rolesDoc = await loadRoles(await defaultRoleDeps())
     const roles = rolesDoc.roles
-    leaderIds = new Set(fleet.filter(r => roleOfRow(roles, r) === 'leader').map(r => r.id))
+    leaderIds = leaderIdsOf(roles, fleet)
     leadsOf = new Map(leadsOfRows(rolesDoc, fleet))
     // LIVE.COLUNAS-PRESAS C3: a live leader also leads what its predecessors (handoff chain) and the workers it started
     // (parentSessionId, through the chain) were filed on. Read from the registry, ended rows included; nothing is written.
@@ -961,7 +961,7 @@ export async function backfillWorkerFiling(o: { apply: boolean }): Promise<{
   const w = await loadTaskWorld()
   const { effectiveRole } = await import('./session-roles')
   const { planWorkerFilingBackfill } = await import('./task-worker-filing')
-  const roles = new Map<string, 'leader' | 'worker' | undefined>()
+  const roles = new Map<string, Awaited<ReturnType<typeof effectiveRole>>>()
   for (const r of w.registryRows) if (r.taskId && !r.subtaskId) roles.set(r.id, await effectiveRole(r))
   const plan = planWorkerFilingBackfill({ rows: w.registryRows, comments: w.book.comments, subtasks: w.book.subtasks, roleOf: r => roles.get(r.id) })
   const filed: typeof plan.file = []
@@ -1325,7 +1325,7 @@ export async function taskCriteria(ref: string, input: CriteriaInput, guard: Gua
   const chosen = items.filter(i => ids.includes(i.id))
   const pieceRows = w.registryRows.filter(r => r.taskId === task.id && (sub ? r.subtaskId === sub.id : !r.subtaskId)) as Array<{ id: string; model?: string }>
   const authors: Array<{ id: string; model?: string | null }> = []
-  for (const r of pieceRows) if ((await facts.roleOfRow(r).catch(() => '')) !== 'leader') authors.push({ id: r.id, model: r.model ?? null })
+  for (const r of pieceRows) if (!core.isOrchestratorRole(await facts.roleOfRow(r).catch(() => ''))) authors.push({ id: r.id, model: r.model ?? null })
   const reports = action === 'met' ? await Promise.all(chosen.filter(i => i.kind === 'report').map(async i => {
     const by = typeof i.by === 'string' ? i.by : ''
     const row = w.registryRows.find(r => r.id === by) as { model?: string } | undefined
@@ -2114,8 +2114,10 @@ export async function attachSession(
       const current = (await w.store.read()).subtasks.find(s => s.id === sub.id)
       if (current) {
         const now = new Date().toISOString()
+        const role = await effectiveRole(row)
         await w.store.upsertSubtask({ ...current, startedAt: current.startedAt ?? now, startDate: current.startDate ?? current.startedAt ?? now,
-          assignee: await effectiveRole(row) === 'worker' ? 'worker' : 'leader' }, unattributedContext())
+          // A coordinator authors nothing, so it takes no assignment.
+          ...(role === 'coordinator' ? {} : { assignee: role === 'worker' ? 'worker' as const : 'leader' as const }) }, unattributedContext())
       }
     }
   }

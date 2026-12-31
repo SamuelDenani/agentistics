@@ -197,6 +197,14 @@ describe('check-in agenda', () => {
     await putState(leader.conversationId, { intervalMin: 60 }, 1_000)
     expect(await checkinDefaultFollowers()).toEqual({ following: 1, adjusted: 1 })
   })
+  test('a coordinator is not in the leaders list and gets no check-in', async () => {
+    reset()
+    rows = [leader, { ...leader, id: 'co', conversationId: 'co-conv' }]
+    roles = { [leader.conversationId]: 'leader', 'co-conv': 'coordinator' }
+    expect(await checkinDefaultFollowers()).toEqual({ following: 1, adjusted: 0 })
+    expect(await runNow('co-conv', 1_000)).toBe(false)
+    expect(prompts).toEqual([])
+  })
   test('rapid default changes update schedules without sending configuration prompts', async () => {
     reset(); rows = [leader]; roles = { [leader.conversationId]: 'leader' }
     await stateFor(leader.conversationId, 1_000)

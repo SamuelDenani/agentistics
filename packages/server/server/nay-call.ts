@@ -25,6 +25,7 @@
  * browser page from an agent's HTTP client, exactly as `csrf.ts` does; they are not a secret. The leader
  * proof has the same stated limit as every other `session` proof (`session-identity.ts`).
  */
+import type { SessionRole } from '@agentistics/core'
 import { vaultRequestAllowed } from './vault/http'
 
 export const STALE_MS = 20_000
@@ -113,7 +114,7 @@ export type StartReply =
 
 export interface StartDeps {
   verify: (id: unknown, token: unknown) => Promise<string | null>
-  roleOf: (managedId: string) => Promise<'leader' | 'worker' | undefined>
+  roleOf: (managedId: string) => Promise<SessionRole | undefined>
   now: () => number
 }
 

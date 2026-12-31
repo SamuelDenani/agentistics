@@ -17,6 +17,7 @@
  * AUTONOMOUS MODE never calls or waits for the owner: a human gate is skipped and recorded, reason 6 is
  * deferred by the leader, and the only owner-facing output is the INFORMATIONAL "publicado" notice.
  */
+import { isOrchestratorRole } from '@agentistics/core'
 import { dirname } from 'node:path'
 import { contextOfActor, flowContext, GuardRefused } from './guard'
 import { reviewOutcome, ruleAState, ruleCState, guardPathsOf } from './guard-host'
@@ -1512,7 +1513,7 @@ export function createDeliveryService(deps: DeliveryDeps) {
     /** Any attended link covers the request. Old automatic, unstaged links must not veto its real delivery (rows 72–77). */
     const requestIncomplete = async (p: OwnerRequestFact, book: Awaited<ReturnType<typeof d.store.read>>, sessions: readonly SessionFact[]): Promise<boolean> => {
       const ids = [...new Set([...p.linkedSubtaskIds, ...Object.values(book.deliveries).filter(r => r.taskId === p.taskId && r.pedidoIds?.includes(p.id)).map(r => r.subtaskId)])]
-      const liveOn = (subtaskId: string) => sessions.some(s => s.alive && s.role !== 'leader' && s.taskId === p.taskId && s.subtaskId === subtaskId)
+      const liveOn = (subtaskId: string) => sessions.some(s => s.alive && !isOrchestratorRole(s.role) && s.taskId === p.taskId && s.subtaskId === subtaskId)
       const attended = (id: string) => {
         const r = book.deliveries[id]
         if (!r || r.taskId !== p.taskId) return false

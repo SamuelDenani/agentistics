@@ -14,7 +14,7 @@
  *     there are never two live rows. A copy that fails, or a target account that refuses to start,
  *     gives the session back on its OWN account (forced: the memory it held was just freed).
  */
-import { HARNESS_LABELS, type HarnessId } from '@agentistics/core'
+import { HARNESS_LABELS, type HarnessId, type SessionRole } from '@agentistics/core'
 import type { ResumeSessionRequest, SpawnSessionRequest, SpawnSessionResult, SwitchAccountRequest } from '@agentistics/tui/control'
 import {
   crossSwitchPrompt, decideCrossSwitch, decideSwitch, planSwitchCopies, startFailureSentence, switchFallbackMessage,
@@ -65,7 +65,7 @@ export interface SwitchIo {
   startable: typeof startableHere
   /** The session's conversation, through its harness's own transcript reader. */
   turns: (m: ManagedSession) => Promise<{ turns: SummaryTurn[] } | { unavailable: string }>
-  role: (keys: (string | undefined)[]) => Promise<'leader' | 'worker' | undefined>
+  role: (keys: (string | undefined)[]) => Promise<SessionRole | undefined>
   label: typeof accountLabel
   /** Link old → new so a message to the replaced row (or its children's parent link) follows on. */
   link: (oldId: string, newId: string) => Promise<void>
@@ -81,7 +81,7 @@ const REAL_IO: SwitchIo = {
   hold: row => observeHoldNow(row),
   startable: startableHere,
   turns: async m => (await import('./handoff-relay-io')).readSessionTurns(m),
-  role: async keys => (await import('./session-roles')).storedRoleFor(keys) as Promise<'leader' | 'worker' | undefined>,
+  role: async keys => (await import('./session-roles')).storedRoleFor(keys) as Promise<SessionRole | undefined>,
   label: accountLabel,
   link: async (oldId, newId) => {
     await (await import('./handoff-relay-io')).recordHandoffLink(oldId, newId, undefined)
