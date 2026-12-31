@@ -192,15 +192,17 @@ describe('agentop session: the coordinator', () => {
     await mutateWorkstreams(doc => ({ ok: true, doc: { ...doc, workstreams: doc.workstreams.map(w => (w.id === gone ? { ...w, archivedAt: 'x' } : w)) }, workstream: doc.workstreams[0]! }))
     const leader = await session('ref-lead', 'leader')
     const coordinator = await session('ref-coord', 'coordinator')
+    const task = (await createTask({ title: 'coord batch' }))!
+    const subtask = (await addSubtask(task.id, 'piece'))!
+    const untouched = await state()
     await refused(one('--role', 'coordinator'), /runs one workstream/)
     await refused(one('--role', 'coordinator', '--workstream', gone), /runs one workstream/)
     await refused(one('--role', 'coordinator', '--workstream', 'nowhere'), /No workstream matches/)
     await refused(one('--role', 'coordinator', '--workstream', free), /Only the person/, leader)
     await refused(one('--role', 'worker', '--shared-cwd', '--workstream', free), /--workstream goes with/)
     await refused(one('--role', 'worker', '--shared-cwd'), /opens leaders only/, coordinator)
-    const task = (await createTask({ title: 'coord batch' }))!
-    const subtask = (await addSubtask(task.id, 'piece'))!
     await refused(['batch', '--task', task.id, '--subtask', subtask, '--shared-cwd', '--role', 'worker', '--session', 'claude: a'], /opens leaders only/, coordinator)
+    expect(await state()).toBe(untouched)
   })
 
   test('the coordinator is recorded; a second is refused until it ends', async () => {
