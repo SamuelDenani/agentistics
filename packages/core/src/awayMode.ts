@@ -8,6 +8,7 @@
  * `awayActive(state, now)`, so an expired state simply reads as off.
  */
 
+import type { SessionRole } from './sessionRole'
 import { HARNESS_ORDER, type HarnessId } from './types'
 import { redactSecrets } from './redact'
 import { parseAgentSchedule, scheduleCanBeOn, scheduleSummaryText, scheduleVerdict, type AgentSchedule } from './agentSchedule'
@@ -288,7 +289,7 @@ const PLAN_LIMITS_RULE = 'before opening sessions read agentistics_plan_limits a
  */
 export function awayBriefingLines(
   s: AwayState | null | undefined,
-  role: 'leader' | 'worker' | undefined,
+  role: SessionRole | undefined,
   now: number,
   o: AwayBriefingOptions = {},
 ): string[] {
@@ -316,6 +317,12 @@ export function awayBriefingLines(
       `${head} Worker communication: report ONLY to your leader through agentistics_session_message. Send blocks and hand-backs there; never address the owner and never end a turn on a question. With no leader, decide within your brief and record the decision.`,
     ]
   }
+  if (role === 'coordinator') {
+    return [
+      `${head} Pre-authorised: ${authText(s)}. Open leaders within these authorisations and record each decision (task comment or hand-off file); anything outside them is DEFERRED safely for the owner's return. Never end a turn on a question.`,
+    ]
+  }
+  role satisfies undefined
   return [
     `${head} Pre-authorised: ${authText(s)}. If you lead, decide within these authorisations, pace by agentistics_plan_limits and record each decision; otherwise report ONLY to the session that started you.`,
   ]
@@ -395,7 +402,7 @@ export function sessionAwayNotice(
   global: AwayState | null | undefined,
   before: boolean | undefined,
   after: boolean,
-  role: 'leader' | 'worker' | undefined,
+  role: SessionRole | undefined,
   now: number,
   o: AwayBriefingOptions = {},
 ): string | null {
@@ -425,7 +432,7 @@ export function awayLiveNotice(
   before: AwayState | null | undefined,
   after: AwayState | null | undefined,
   sessionAway: boolean | undefined,
-  role: 'leader' | 'worker' | undefined,
+  role: SessionRole | undefined,
   now: number,
   o: AwayBriefingOptions = {},
 ): string | null {
@@ -434,7 +441,8 @@ export function awayLiveNotice(
   if (!was && !next) return null
   if (!next) return '[agentistics · autonomous mode is now OFF] The owner is back: the autonomous-mode instructions no longer apply — ask the owner as usual when a decision is theirs.'
   if (!was) return ['[agentistics · autonomous mode is now ON]', ...awayBriefingLines(next, role, now, o)].join('\n')
-  if (role !== 'leader' || awayStateSignature(was) === awayStateSignature(next)) return null
+  // A worker hears only the on/off flips; whoever opens sessions also hears what is authorised change.
+  if ((role !== 'leader' && role !== 'coordinator') || awayStateSignature(was) === awayStateSignature(next)) return null
   return ['[agentistics · autonomous mode UPDATED]', ...awayBriefingLines(next, role, now, o)].join('\n')
 }
 

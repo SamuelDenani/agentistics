@@ -19,7 +19,7 @@
  * Darwin-safe: memory is the machine's AVAILABLE memory (`/proc/meminfo` on Linux, `vm_stat` on macOS), git/gh are plain argv.
  */
 import type { DeliveryCi, DeliveryRecord, GateName } from './machine'
-import { normalizeGitRemote } from '@agentistics/core'
+import { normalizeGitRemote, isOrchestratorRole } from '@agentistics/core'
 import { checkoutOfCwd } from './classify-host'
 import { reconcileSessions } from '../sessions/session-ref'
 import { hasEffortConcept } from '../sessions/live-runtime'
@@ -159,7 +159,7 @@ export function modelFamily(model: string | undefined): string {
  * subtask and it is not the leader. The ids recorded on the delivery come from the host (`qaOpen`, `stageRun`, `salvo`)
  * and are re-checked against the registry here, so a recorded id that points at some other subtask's session counts for nothing.
  */
-const filedHere = (r: DeliveryRecord, s: SessionFact) => s.subtaskId === r.subtaskId && s.role !== 'leader'
+const filedHere = (r: DeliveryRecord, s: SessionFact) => s.subtaskId === r.subtaskId && !isOrchestratorRole(s.role)
 
 /** PURE: the delivery's author — the recorded one (when filed here), else the newest worker filed on the subtask that is not a QA. */
 export function authorOf(r: DeliveryRecord, sessions: readonly SessionFact[]): SessionFact | null {
@@ -453,7 +453,7 @@ export async function findMergedPr(r: DeliveryRecord, f: GateFacts, opts: { sear
     // The branch each author worktree filed on this piece still sits on (a legacy piece never recorded its branch).
     const branches = new Set<string>()
     for (const s of sessions) {
-      if (s.subtaskId !== r.subtaskId || s.role === 'leader' || !s.worktree) continue
+      if (s.subtaskId !== r.subtaskId || isOrchestratorRole(s.role) || !s.worktree) continue
       const b = (await f.git(s.cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD']).catch(() => '')).trim()
       if (b && b !== 'main' && b !== 'dev' && b !== r.branch) branches.add(b)
     }

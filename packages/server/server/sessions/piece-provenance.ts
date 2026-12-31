@@ -1,3 +1,4 @@
+import { isOrchestratorRole } from '@agentistics/core'
 /**
  * piece-provenance.ts — PURE. LIVE.COLUNAS-PRESAS, the FLOW side. Write onto a piece WHERE its work lives while its worker is
  * still registered, so proving the piece shipped never depends on the live session registry.
@@ -91,7 +92,7 @@ export async function provenanceOf(row: ProvenanceRow, deps: ProvenanceDeps): Pr
 /** Stamp the row's piece. Leaders file no piece of their own here; a row with no subtask has nothing to stamp. Never throws. */
 export async function recordPieceProvenance(row: ProvenanceRow, deps: ProvenanceDeps): Promise<SubtaskProvenance | null> {
   try {
-    if (!row.subtaskId || row.role === 'leader') return null
+    if (!row.subtaskId || isOrchestratorRole(row.role)) return null
     const sub = await deps.subtask(row.subtaskId)
     if (!sub) return null
     const next = mergeProvenance(sub.provenance, await provenanceOf(row, deps), deps.now())

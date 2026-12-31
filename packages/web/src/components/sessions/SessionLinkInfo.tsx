@@ -237,7 +237,9 @@ export function SessionLinkPanel({ links, startedAt, sessionId, roleFallbackId, 
         {rolePickerOpen && (
           <div data-testid="session-role-picker" style={{ padding: '2px 6px 8px', overflowX: 'auto' }}>
             <TabSelect write
-              options={[{ value: 'automatic', label: pt ? 'Automático' : 'Automatic' }, { value: 'leader', label: pt ? 'Líder' : 'Leader' }, { value: 'worker', label: 'Worker' }]}
+              options={[{ value: 'automatic', label: pt ? 'Automático' : 'Automatic' }, { value: 'leader', label: pt ? 'Líder' : 'Leader' }, { value: 'worker', label: 'Worker' },
+                // Shown only so a coordinator reads as selected; this screen does not assign the role.
+                ...(role === 'coordinator' ? [{ value: 'coordinator', label: pt ? 'Coordenador' : 'Coordinator' }] : [])]}
               value={role ?? 'automatic'}
               onChange={value => { setSessionRole(sessionId, value === 'automatic' ? null : value as SessionRole); setRolePickerOpen(false) }}
               {...(isMobile ? { buttonMinHeight: 44 } : {})}

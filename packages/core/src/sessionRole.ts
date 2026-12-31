@@ -3,10 +3,11 @@
  *
  * The role is stored by the server (`server/sessions/session-roles.ts`); this module holds the words
  * and the title arithmetic so the web, the MCP door and the spawn briefing cannot disagree. A leader
- * wears a title prefix ("[ LEADER ] - …" / "[ LÍDER ] - …"); a worker or an automatic session wears none.
+ * wears a title prefix ("[ LEADER ] - …" / "[ LÍDER ] - …"); a coordinator, a worker or an automatic session wears none.
+ * A coordinator opens one leader per front and reports to the person; it is NOT a leader for any rule or list.
  */
 
-export type SessionRole = 'leader' | 'worker'
+export type SessionRole = 'leader' | 'worker' | 'coordinator'
 /** What a caller may ask for: `auto` clears the stored role. */
 export type SessionRoleRequest = SessionRole | 'auto'
 export type RoleLang = 'en' | 'pt'
@@ -25,7 +26,9 @@ export function parseRoleOrigin(v: unknown): RoleOrigin | undefined {
   return undefined
 }
 
-export const isSessionRole = (v: unknown): v is SessionRole => v === 'leader' || v === 'worker'
+export const isSessionRole = (v: unknown): v is SessionRole => v === 'leader' || v === 'worker' || v === 'coordinator'
+/** A role that runs other sessions and never authors a piece of work itself. */
+export const isOrchestratorRole = (v: unknown): boolean => v === 'leader' || v === 'coordinator'
 export const isSessionRoleRequest = (v: unknown): v is SessionRoleRequest => isSessionRole(v) || v === 'auto'
 
 /** Either language's prefix, with or without accent, whatever the spacing — what a rename by hand leaves. */
@@ -71,19 +74,52 @@ export const leaderRulesText = (): string => `Leader rules: ${LEADER_RULE_ITEMS.
 export const missingLeaderItems = (text: string): string[] =>
   LEADER_RULE_ITEMS.filter(i => !text.includes(i.text)).map(i => i.id)
 
-/** The role line, plus the leader's mandatory rules when the role is leader. */
-export const roleBrief = (role: SessionRole | null | undefined): string =>
-  role === 'leader' ? `${roleLine(role)} ${leaderRulesText()}` : roleLine(role)
+/**
+ * The coordinator's mandatory rules, same shape and same channels as the leader's. `--role leader` is in the command
+ * because a session started by another is born a worker without it. No double quotes and no newlines.
+ */
+export const COORDINATOR_RULE_ITEMS = [
+  { id: 'one-leader', text: 'Open one leader per front, always as a visible session: `agentop session <harness> --role leader --bg --cwd <dir> -p <request>`.' },
+  { id: 'no-implement', text: 'NEVER implement anything yourself, and NEVER open a worker: workers are opened by the leader of a front.' },
+  { id: 'no-subagent', text: 'NEVER use your harness own subagent or task tool, for any part of the work.' },
+  { id: 'approve-spec', text: 'Approve a leader specification yourself when it fits what was agreed; take to the person only what changes the agreement.' },
+  { id: 'approval-author', text: 'When you approve, say that the coordinator approved, NEVER that the person did.' },
+  { id: 'handback', text: 'Close your work with a handback (agentistics_session_message, kind handback) to whoever started you.' },
+] as const
+
+export const coordinatorRulesText = (): string => `Coordinator rules: ${COORDINATOR_RULE_ITEMS.map(i => i.text).join(' ')}`
+
+/** The mandatory items a delivered text lacks (empty = complete). Used by the per-harness eval. */
+export const missingCoordinatorItems = (text: string): string[] =>
+  COORDINATOR_RULE_ITEMS.filter(i => !text.includes(i.text)).map(i => i.id)
+
+/** The role line, plus the mandatory rules of a role that has them. */
+export function roleBrief(role: SessionRole | null | undefined): string {
+  switch (role) {
+    case 'leader': return `${roleLine(role)} ${leaderRulesText()}`
+    case 'coordinator': return `${roleLine(role)} ${coordinatorRulesText()}`
+    case 'worker':
+    case null:
+    case undefined: return roleLine(role)
+    default: return role satisfies never
+  }
+}
 
 /** The one-line statement of a role — what the briefing prints and what the change note quotes. */
 export function roleLine(role: SessionRole | null | undefined): string {
-  if (role === 'leader') {
-    return `Your role here: LEADER. You organise: break the request into Agentask tasks/subtasks, propose which sessions to open (harness + model each), follow them, have each delivery QA'd by a different model, and report to the user; do not implement big pieces yourself.`
+  switch (role) {
+    case 'leader':
+      return `Your role here: LEADER. You organise: break the request into Agentask tasks/subtasks, propose which sessions to open (harness + model each), follow them, have each delivery QA'd by a different model, and report to the user; do not implement big pieces yourself.`
+    case 'worker':
+      return 'Your role here: WORKER. You implement one defined piece, test it, commit, and report to whoever started you (agentistics_session_message, kind handback); do not orchestrate other sessions.'
+    case 'coordinator':
+      return 'Your role here: COORDINATOR. You run the whole request through leaders: one per front, check what comes back and report to the person; you do not implement and you do not open workers.'
+    case null:
+    case undefined:
+      return 'Your role here: decide from the request. LEADER organises: break the request into Agentask tasks/subtasks, propose which sessions to open (harness + model each), follow them, have each delivery QA\'d by a different model, and report to the user; do not implement big pieces yourself. WORKER implements one defined piece, tests, commits, and reports to whoever started it. AUTO: one piece → worker; several fronts → leader; you may become leader if the work grows. Once you decide, record it by calling agentistics_session_role with role "worker" or role "leader" (the leader call also renames you); call it again if you change your mind.'
+    default:
+      return role satisfies never
   }
-  if (role === 'worker') {
-    return 'Your role here: WORKER. You implement one defined piece, test it, commit, and report to whoever started you (agentistics_session_message, kind handback); do not orchestrate other sessions.'
-  }
-  return 'Your role here: decide from the request. LEADER organises: break the request into Agentask tasks/subtasks, propose which sessions to open (harness + model each), follow them, have each delivery QA\'d by a different model, and report to the user; do not implement big pieces yourself. WORKER implements one defined piece, tests, commits, and reports to whoever started it. AUTO: one piece → worker; several fronts → leader; you may become leader if the work grows. Once you decide, record it by calling agentistics_session_role with role "worker" or role "leader" (the leader call also renames you); call it again if you change your mind.'
 }
 
 /** The background note delivered into a session whose role just changed. */

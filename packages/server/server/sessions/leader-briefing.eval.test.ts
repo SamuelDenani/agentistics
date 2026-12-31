@@ -4,17 +4,17 @@
  * receive every mandatory leadership item. The check reads the text exactly as that harness gets it.
  */
 import { describe, expect, test } from 'bun:test'
-import { HARNESS_ORDER, LEADER_RULE_ITEMS, missingLeaderItems, roleChangeNote, type HarnessId } from '@agentistics/core'
+import { COORDINATOR_RULE_ITEMS, HARNESS_ORDER, LEADER_RULE_ITEMS, missingCoordinatorItems, missingLeaderItems, roleChangeNote, type HarnessId, type SessionRole } from '@agentistics/core'
 import { briefingSkills } from '../briefing'
 import { buildSpawnContext, pendingContextFor } from './spawn-context'
 import { SPAWN_SPECS, planSpawn } from './spawn-spec'
 
-const leaderContext = (harness: HarnessId, lang: 'en' | 'pt' = 'en') =>
-  buildSpawnContext({ sessionId: 's1', cwd: '/w', harness, lang, role: 'leader', harnesses: ['x'] })
+const leaderContext = (harness: HarnessId, lang: 'en' | 'pt' = 'en', role: SessionRole = 'leader') =>
+  buildSpawnContext({ sessionId: 's1', cwd: '/w', harness, lang, role, harnesses: ['x'] })
 
 /** What this harness actually receives for a fresh spawn. */
-function delivered(harness: HarnessId, prompt: string | undefined): string {
-  const context = leaderContext(harness)
+function delivered(harness: HarnessId, prompt: string | undefined, role: SessionRole = 'leader'): string {
+  const context = leaderContext(harness, 'en', role)
   const r = planSpawn({ harness, cwd: '/w', ...(prompt ? { prompt } : {}), context })
   if (!r.ok) throw new Error(`${harness}: ${r.error.code}`)
   const p = r.plan
@@ -69,5 +69,28 @@ describe('every harness leader gets the same mandatory items', () => {
   test('the installed hand-offs skill (sessions started outside agentistics) carries them', () => {
     const body = briefingSkills().find(s => s.name === 'agentistics-sessions-hand-offs')!.body
     expect(missingLeaderItems(body)).toEqual([])
+  })
+})
+
+describe('every harness coordinator gets the same mandatory items', () => {
+  for (const h of spawnable) {
+    test(`${h}: with a first prompt, without one, and as instructions text`, () => {
+      for (const text of [delivered(h, 'oi', 'coordinator'), delivered(h, undefined, 'coordinator'), leaderContext(h, 'en', 'coordinator').text]) {
+        expect(missingCoordinatorItems(text)).toEqual([])
+        expect(missingLeaderItems(text)).toHaveLength(LEADER_RULE_ITEMS.length)
+        expect(text).not.toContain('Becoming leader')
+      }
+    })
+  }
+
+  test('the check turns RED when any one item is removed', () => {
+    const full = leaderContext('opencode', 'en', 'coordinator').text
+    for (const item of COORDINATOR_RULE_ITEMS) {
+      expect(missingCoordinatorItems(full.split(item.text).join(''))).toEqual([item.id])
+    }
+  })
+
+  test('a session that becomes coordinator later is told the same items', () => {
+    expect(missingCoordinatorItems(roleChangeNote('coordinator'))).toEqual([])
   })
 })

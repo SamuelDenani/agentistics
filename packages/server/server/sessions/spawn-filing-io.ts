@@ -9,6 +9,7 @@
  * Every path handed to the planner is realpath'd here (its contract).
  */
 
+import type { SessionRole } from '@agentistics/core'
 import { realpath } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { readPreferences } from '../preferences'
@@ -21,7 +22,7 @@ import type { Task, TaskBook } from './task-model'
 
 export interface SpawnFilingRequest {
   /** Absent = a person / unknown caller (see `FilingInput.role`). */
-  role?: 'worker' | 'leader' | undefined
+  role?: SessionRole | undefined
   harness?: string | undefined
   taskRef?: string | undefined
   subtaskRef?: string | undefined

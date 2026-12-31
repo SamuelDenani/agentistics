@@ -65,6 +65,9 @@ describe('FLUXO.AVISOS 5 — the top-tier cap binds every door', () => {
     expect(topTierRefusal(r(1), fleet, cap)).toBeNull()
     expect(topTierRefusal(r(2), fleet, cap)).toMatchObject({ harness: 'claude', running: 2, cap: 3, adding: 2 })
     expect(topTierRefusal(r(5, 'leader'), fleet, cap)).toBeNull()
+    // A coordinator is not a leader: no exemption, asking or running.
+    expect(topTierRefusal(r(2, 'coordinator'), fleet, cap)).toMatchObject({ running: 2, adding: 2 })
+    expect(topTierFull('claude', 'claude-opus-5-5', [worker('claude', 'claude-opus-5-5', true, 'coordinator')], 1)).toEqual({ running: 1, cap: 1 })
     expect(topTierRefusal([{ harness: 'claude', model: 'claude-sonnet-5-5' }], fleet, () => 0)).toBeNull()
     expect(topTierRefusal([{ harness: 'claude' }], fleet, () => 0)).toBeNull() // model unknown: nothing to judge
   })

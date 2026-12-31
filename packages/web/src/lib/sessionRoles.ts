@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react'
 import { createSharedPref } from './sharedPref'
 
-export type SessionRole = 'leader' | 'worker'
+import { isSessionRole, type SessionRole } from '@agentistics/core'
+
+export type { SessionRole }
 export type SessionRoles = Record<string, SessionRole>
 /** Who set a role — mirrors the core `RoleOrigin`; an entry with none was the person's. */
 export type RoleOrigin = 'manual' | 'auto' | { leader: string }
@@ -29,7 +31,7 @@ const roleAliases = new Map<string, string>()
 const parseRoles = (raw: unknown): SessionRoles => {
   const out: SessionRoles = {}
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
-  for (const [id, role] of Object.entries(raw)) if (role === 'leader' || role === 'worker') out[id] = role
+  for (const [id, role] of Object.entries(raw)) if (isSessionRole(role)) out[id] = role
   return out
 }
 

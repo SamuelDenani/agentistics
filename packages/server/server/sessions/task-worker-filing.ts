@@ -20,6 +20,7 @@
  * reported on two different pieces is AMBIGUOUS and left for a person; another task is never touched.
  */
 
+import type { SessionRole } from '@agentistics/core'
 import { distinctConversations } from './task-conversations'
 import type { BoardRow } from './types'
 
@@ -45,7 +46,7 @@ export function filingTargetOf(taskId: string, subtaskId: string, subtasks: read
  */
 export function workerFilingTarget(o: {
   row: Pick<BoardRow, 'taskId' | 'subtaskId'> | undefined
-  role: 'leader' | 'worker' | undefined
+  role: SessionRole | undefined
   commentTaskId: string
   commentSubtaskId: string | undefined
   subtasks: readonly FilingSubtask[]
@@ -110,7 +111,7 @@ export function planWorkerFilingBackfill(o: {
   rows: readonly BoardRow[]
   comments: readonly BackfillComment[]
   subtasks: readonly FilingSubtask[]
-  roleOf: (row: BoardRow) => 'leader' | 'worker' | undefined
+  roleOf: (row: BoardRow) => SessionRole | undefined
 }): WorkerFilingPlan {
   const plan: WorkerFilingPlan = { file: [], ambiguous: [] }
   // One key per conversation (a row with no link is its own conversation).

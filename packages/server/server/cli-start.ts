@@ -49,8 +49,7 @@ import {
   followFleet, HARNESS_ORDER, promptOriginField, promptOriginOf, repoShortName, sendNowDelivered,
   type ConversationLinkReason, type HarnessId, type KillEndReason,
   CANONICAL_MODES, type CanonicalMode, CANONICAL_MODE_TEXT, canonicalOfTuiMode,
-  hasRolePrefix, withAgentisticsRequest,
-} from '@agentistics/core'
+  hasRolePrefix, withAgentisticsRequest, isOrchestratorRole, type SessionRole } from '@agentistics/core'
 import type {
   ActionResult,
   ActionTarget,
@@ -2154,7 +2153,7 @@ export async function spawnManaged(req: {
   bookPassage?: boolean
   /** CONTA.TROCA — the row an account/harness switch replaces: the gate judges it as a reopen (same work, same filing). */
   switchFrom?: string
-  role?: 'leader' | 'worker'
+  role?: SessionRole
   /** DSL.TIPO-SESSAO — an agent's delegation through the engine (`engine-delegate.ts`): gate door `engine`. */
   spawnDoor?: 'engine'
   /**
@@ -2429,7 +2428,8 @@ export async function spawnManaged(req: {
       [id, planned.plan.conversationId],
     )
   }
-  if (bornRole === 'leader') {
+  // Also for a coordinator: applying its title strips a leader prefix it was born with.
+  if (bornRole && isOrchestratorRole(bornRole)) {
     const title = req.label ?? req.inherit?.label ?? req.task ?? `${req.harness}/${basename(req.cwd)}`
     await applyRoleTitle(id, title, bornRole, lang)
   }

@@ -19,7 +19,7 @@
  *    retain an interval even with no history or after overrunning their original range.
  */
 
-import { LIVE_STAGES, stageOfStatus, type LiveStage, type StatusStage } from '@agentistics/core'
+import { LIVE_STAGES, stageOfStatus, type LiveStage, type StatusStage, isSessionRole } from '@agentistics/core'
 import { migratePriority, subtaskDone, type Subtask, type Task, type TaskEvent } from './task-model'
 import type { PieceTimes } from './task-times'
 import type { TaskDetail } from './task-report'
@@ -278,10 +278,10 @@ const QA_NAME =/(^|[^a-z])qa([^a-z]|$)|\bquality\b/i
 
 /** The stored session role (`session-roles.ts`); a session that has one is never read as the QA's by its NAME. */
 export type StoredRoleOf = (s: { id: string; conversationId?: string }) => string | undefined
-/** QA by name — only the fallback, and only for a session with no stored leader/worker role. */
+/** QA by name — only the fallback, and only for a session with no stored role. */
 const QA_DIR = /(^|[-_.])qa([-_.]|$)/i
 const isQaName = (s: { label?: string; role?: string; cwd?: string }): boolean => {
-  if (s.role === 'leader' || s.role === 'worker') return false
+  if (isSessionRole(s.role)) return false
   if (s.label && QA_NAME.test(s.label)) return true
   // A QA session is often titled after the task and only its WORKTREE says what it is (`.worktrees/qa-livro-3b-r3`).
   const dir = s.cwd?.split('/').filter(Boolean).pop()

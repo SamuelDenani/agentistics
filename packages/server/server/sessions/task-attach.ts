@@ -1,3 +1,4 @@
+import type { SessionRole } from '@agentistics/core'
 /**
  * task-attach.ts — PURE. What a session is filed under, and the fact that it is exactly one thing.
  *
@@ -57,7 +58,7 @@
  */
 export const LEADER_ONLY_MESSAGE =
   'only leader sessions are filed on the task itself; file this session on a subtask'
-export function directFilingAllowed(role: 'leader' | 'worker' | undefined): boolean {
+export function directFilingAllowed(role: SessionRole | undefined): boolean {
   return role !== 'worker'
 }
 

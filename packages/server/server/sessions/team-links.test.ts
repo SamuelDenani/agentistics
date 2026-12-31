@@ -18,6 +18,7 @@ describe('spawn: every session a leader starts is its child, except a leader', (
   })
   test('a leader (--role leader, a --handoff successor) is born at the root', () => {
     expect(spawnParentLink('leader', link)).toEqual({})
+    expect(spawnParentLink('coordinator', link)).toEqual({})
   })
   test('a reopened leader sheds the parent its predecessor row carried', () => {
     const led: { id: string; parentSessionId?: string; parentConversationId?: string } = { id: 'x', parentSessionId: 'L', parentConversationId: 'cL' }

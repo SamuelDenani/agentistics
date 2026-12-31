@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
-  SESSION_ROLES_FILE, applyRoleTitle, clearStoredRole, deliverStoredRole, ensureSpawnRole, loadRoles, markRoleDelivered, migrateLegacyRoles, parseRoles, rekeyStoredRole, rekeyStoredRoleBatch, roleOfRow, originOfRow, listRoleOrigins, spawnRoleOrigin, roleSenderFromBody, markParentVerified, markCallerVerified, roleOp, roleStatus, writeRolesDoc, gateAnswerOf, handoffGateViaServer, type RoleDeps,
+  SESSION_ROLES_FILE, applyRoleTitle, leaderIdsOf, clearStoredRole, deliverStoredRole, ensureSpawnRole, loadRoles, markRoleDelivered, migrateLegacyRoles, parseRoles, rekeyStoredRole, rekeyStoredRoleBatch, roleOfRow, originOfRow, listRoleOrigins, spawnRoleOrigin, roleSenderFromBody, markParentVerified, markCallerVerified, roleOp, roleStatus, writeRolesDoc, gateAnswerOf, handoffGateViaServer, type RoleDeps,
 } from './session-roles'
 
 let dir = ''
@@ -32,6 +32,17 @@ describe('store + migration', () => {
     expect(parseRoles({ a: 'leader', b: 'worker', c: 'boss', d: 1 })).toEqual({ a: 'leader', b: 'worker' })
     expect(parseRoles(null)).toEqual({})
     expect(parseRoles([])).toEqual({})
+  })
+  test('a coordinator is stored like any role, and an older document reads as before', async () => {
+    expect(parseRoles({ a: 'coordinator' })).toEqual({ a: 'coordinator' })
+    const old = { version: 1, migrated: true, roles: { a: 'leader', b: 'worker' }, origins: { a: 'manual' }, lastDeliveredRole: { a: 'leader' } }
+    await writeFile(join(dir, SESSION_ROLES_FILE), JSON.stringify(old))
+    const read = await loadRoles({ dataDir: dir, legacyPref: async () => undefined })
+    expect(read).toMatchObject(old)
+  })
+  test('the Live board does not count a coordinator as a leader', () => {
+    const rows = [{ id: 'l' }, { id: 'c' }, { id: 'w' }]
+    expect([...leaderIdsOf({ l: 'leader', c: 'coordinator', w: 'worker' }, rows)]).toEqual(['l'])
   })
   test('migrates the legacy preference once; the store wins on conflict', async () => {
     const m = migrateLegacyRoles({ version: 1, migrated: false, roles: { a: 'worker' } }, { a: 'leader', b: 'leader' })
