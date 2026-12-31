@@ -163,7 +163,7 @@ export interface ReachInventory { base: string; writers: Record<string, string[]
  * `readFile`, so it adds one fs module and one helper entry and names the data dir three times. `backup/backup-plan.ts` gains one
  * TEXT reference, `.agentistics/workstreams.json`. No raw writer site, no task/delivery book reached.
  *
- * WORKSTREAM REQUESTS admission (2026-12-31, fork issue #12, proposed in its PR for the reviewer to approve):
+ * WORKSTREAM REQUESTS admission (2026-12-31, workstreams item 12, proposed in its PR for the reviewer to approve):
  * `server/server/sessions/workstream-request-store.ts` keeps `workstream-requests.json` through the workstream store's own
  * `mutateDocFile` / `readDocFile`, so it has no writer site of its own; it and `workstream-requests.ts` / `person-messages.ts`
  * import capable modules (three helper entries) and name the data dir five times between them. `backup/backup-plan.ts` gains
