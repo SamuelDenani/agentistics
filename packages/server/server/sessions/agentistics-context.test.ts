@@ -520,3 +520,7 @@ test('the fixed Nay conversation gets its own briefing instead of a role\'s, and
   expect(text).not.toContain('Becoming leader')
   expect(contextText(base)).not.toContain('fixed Nay conversation')
 })
+
+test('the fixed Nay answers a coordinator question with a request, never a notice', () => {
+  expect(NAY_FIXED_BRIEFING).toContain('never as "notice"')
+})

@@ -60,7 +60,7 @@ export function titleForRole(title: string, role: SessionRole | null | undefined
  */
 export const LEADER_RULE_ITEMS = [
   { id: 'plan-limits', text: 'Before opening a worker, read agentistics_plan_limits and pick yourself a harness and account that have headroom; picking is your job, never a question for the owner.' },
-  { id: 'open-command', text: 'A worker is a visible session: open it with `agentop session <harness> [--account <id>] --bg --cwd <dir> -p <request>` (or `agentop session batch`).' },
+  { id: 'open-command', text: 'A worker is a visible session: open it with `agentop session <harness> [--account <id>] --bg --cwd <dir> -p <request>` (or `agentop session batch`). In a git repository, <dir> is a worktree of its own (`git worktree add .claude/worktrees/<name> -b <branch>`), never in the main checkout, where the start is refused.' },
   { id: 'no-subagent', text: 'NEVER offer or use your harness own subagent or task tool as a substitute for opening a worker session: delivery work happens only in visible worker sessions.' },
   { id: 'no-account-ask', text: 'NEVER ask the owner to turn an account on for agents: when a start is refused, take another account or harness from the refusal message or from agentistics_plan_limits.' },
   { id: 'no-owner-ask', text: 'In autonomous or no-questions mode, never end a turn asking the owner which account, harness or alternative to use: decide, record it on the task, and go on.' },
@@ -82,6 +82,7 @@ export const COORDINATOR_RULE_ITEMS = [
   { id: 'one-leader', text: 'Open one leader per front, always as a visible session: `agentop session <harness> --role leader --bg --cwd <dir> -p <request>`.' },
   { id: 'no-implement', text: 'NEVER implement anything yourself, and NEVER open a worker: workers are opened by the leader of a front.' },
   { id: 'no-subagent', text: 'NEVER use your harness own subagent or task tool, for any part of the work.' },
+  { id: 'answer-wakes', text: 'Answer a question from a leader with agentistics_session_message, kind question (or request when relaying the words of the person), never kind notice: a notice waits in a queue and wakes nobody.' },
   { id: 'approve-spec', text: 'Approve a leader specification yourself when it fits what was agreed; take to the person only what changes the agreement.' },
   { id: 'approval-author', text: 'When you approve, say that the coordinator approved, NEVER that the person did.' },
   { id: 'handback', text: 'Close your work with a handback (agentistics_session_message, kind handback) to whoever started you.' },

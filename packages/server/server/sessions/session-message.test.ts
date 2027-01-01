@@ -417,3 +417,9 @@ describe('the route deadline', () => {
     expect(none.status).toBe(403)
   })
 })
+
+test('requestId outside a handback: the refusal says to send it without requestId', async () => {
+  const reply = await sendSessionMessage('sender', { to: 'x', kind: 'question', body: 'b', requestId: 'rq-1' }, fake().deps)
+  expect(reply).toMatchObject({ ok: false, code: 'request_id_without_handback' })
+  expect(reply.message).toContain('without `requestId`')
+})

@@ -176,7 +176,7 @@ const MESSAGES: Record<string, string> = {
   request_has_body: 'kind=request takes no `body`: the words come from `ref`. Put your own in `note`.',
   ref_without_request: '`ref` and `note` go with kind=request only.',
   ...REQUEST_MESSAGES,
-  request_id_without_handback: '`requestId` goes with kind=handback only.',
+  request_id_without_handback: '`requestId` goes with kind=handback only. Send this message again without `requestId`, and pass it only on the final handback that answers the request.',
   ...RETURN_MESSAGES,
   bad_awaiting: '`awaiting` is only valid with kind=handback, and must be one line of at most 200 characters.',
   no_such_session: 'No session on this machine matches that reference.',
