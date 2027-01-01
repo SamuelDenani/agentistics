@@ -163,6 +163,11 @@ export interface ReachInventory { base: string; writers: Record<string, string[]
  * `readFile`, so it adds one fs module and one helper entry and names the data dir three times. `backup/backup-plan.ts` gains one
  * TEXT reference, `.agentistics/workstreams.json`. No raw writer site, no task/delivery book reached.
  *
+ * WORKSTREAM DOORS admission (2026-12-31, fork issue #11, approved by the repository owner): `sessions/workstream-web.ts` (the one
+ * workstream operation) and `sessions/cli-workstream.ts` (the CLI door) reach the workstream store, so each adds one helper
+ * entry. The pinned help text in `server/bin/cli.ts` (reach) is REPLACED by its new wording with the `workstream` line.
+ * No raw writer site, no new fs module, no task/delivery book reached.
+ *
  * WORKSTREAM REQUESTS admission (2026-12-31, workstreams item 12, proposed in its PR for the reviewer to approve):
  * `server/server/sessions/workstream-request-store.ts` keeps `workstream-requests.json` through the workstream store's own
  * `mutateDocFile` / `readDocFile`, so it has no writer site of its own; it and `workstream-requests.ts` / `person-messages.ts`
@@ -173,7 +178,7 @@ export interface ReachInventory { base: string; writers: Record<string, string[]
  * `server/server/sessions/workstream-results.ts` moves a request's state through that same store (one helper entry, the
  * data dir named three times). No raw writer site, no task/delivery book reached.
  */
-export const R3_INVENTORY_DIGEST = '24bfb102909439338b6e8b60d4f365db33770d28e5e20bb27d93c4f2d8822458'
+export const R3_INVENTORY_DIGEST = '36c20f5bbc77947b3ce43d5dd2a211f0a04ca7aeaadb96177fa510b3d3a65886'
 export function r3Inventory(): ReachInventory {
   const text = readFileSync(join(import.meta.dir, 'guard-inventory-r3.fixture.json'), 'utf8')
   if (digest(text) !== R3_INVENTORY_DIGEST) throw new Error('Historical guard inventory changed: the S2a r3 ceiling is pinned; a writer or a book reference may disappear, never be added')
@@ -234,6 +239,6 @@ export function helperInventory(sources: Readonly<Record<string, string>>, base 
 /** r5 pins existing helper reuse independently; new importers must never be added to this ceiling (one admission: VOICE TRANSCRIPTION, above). */
 export function helperCeiling(): Record<string, string[]> {
   const text = readFileSync(join(import.meta.dir, 'guard-helpers.fixture.json'), 'utf8')
-  if (digest(text) !== '66b88704222a10d9999322b40644fa951caf9a375871c31401e55b401c4c5de0') throw new Error('Historical raw-writer helper inventory changed: shrink only')
+  if (digest(text) !== '247d90d7057905b0957f6bed003c2db482de144bb1ea7b2b1fd260a5b07fb44c') throw new Error('Historical raw-writer helper inventory changed: shrink only')
   return JSON.parse(text)
 }
