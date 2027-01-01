@@ -2409,7 +2409,7 @@ export async function spawnManaged(req: {
   const kept = await (await import('./sessions/workstream-results')).keptResultsFor(
     { sessionId: id, predecessorId: req.resumeId ? undefined : predecessorId, coordinatorOf: !req.resumeId && gate.role === 'coordinator' ? coordinates?.id : undefined, general: !req.resumeId && nayFixed }, backend)
   const ctx = buildSpawnContext(await withPassagem(await withCustodyQueue(await withOwnerRequests({
-      ...(await workstreams.workstreamBriefing(storedContextRole.role, { workstream, predecessorId }, backend)),
+      ...(await workstreams.workstreamBriefing(storedContextRole.role, { workstream, predecessorId, cwd: req.cwd }, backend)),
       ...(relay ? { handoffRelay: relay.section } : {}),
       ...(kept.section ? { keptResults: kept.section } : {}),
       ...(nayFixed ? { nayFixed } : {}),

@@ -6,7 +6,7 @@ import type { SessionRole } from '@agentistics/core'
 
 export type FlowLang = 'en' | 'pt'
 
-export function flowLines(lang: FlowLang, role?: SessionRole, hasTask = false): string[] {
+export function flowLines(lang: FlowLang, role?: SessionRole, hasTask = false, answersByFile = false): string[] {
   const pt = lang === 'pt'
   const steps: string[] = []
   // CHAT.TAREFA-ALTERNAR: the owner's composer switch files a request without asking for priority or due date;
@@ -33,7 +33,8 @@ export function flowLines(lang: FlowLang, role?: SessionRole, hasTask = false): 
   steps.push(pt
     ? 'Andamento: ao começar, status in_progress (agentistics_task_status); comente os marcos (agentistics_task_comment); ao entregar, in_review; nunca done.'
     : 'Progress: set in_progress when you start (agentistics_task_status); comment at milestones (agentistics_task_comment); set in_review on delivery; never done.')
-  steps.push(pt
+  // A worker that answers in a file (Loopwright's) has no hand-back step.
+  if (!answersByFile) steps.push(pt
     ? 'Fim: handback para a sessão que iniciou esta (agentistics_session_message); sem pai, um comentário na tarefa.'
     : 'Finish: handback to the session that started this one (agentistics_session_message); with no parent, a comment on the task.')
   return [pt ? 'Fluxo (siga em ordem, em qualquer projeto):' : 'Flow (follow in order, in any project):', ...steps.map((t, n) => `${n + 1}. ${t}`)]

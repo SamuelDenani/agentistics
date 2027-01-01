@@ -74,14 +74,22 @@ export interface ContextInput {
   coordinator?: { id: string; workstream: string }
   /** Results of relayed requests that came back while nobody held this seat (`workstream-results.ts`). */
   keptResults?: string
-  /** The leader's workstream asks for AIPE specialists and `aipe` answers here (`specialists.ts`). */
-  specialists?: 'aipe'
+  /** The specialists the leader's workstream asks for, set only where they can run (`specialists.ts`). */
+  specialists?: 'aipe' | 'loopwright'
+  /** This worker is one Loopwright opened: it answers in a file and its guard refuses a hand-back. */
+  loopwrightWorker?: boolean
   /** The fixed Nay conversation (`nay-fixed.ts`): its own briefing replaces the role's. */
   nayFixed?: boolean
 }
 
 /** What a leader of a workstream with AIPE specialists is told, on top of everything a leader is told. */
 export const AIPE_LEADER_LINE = 'Specialists: this workstream opens AIPE agents as your ordinary workers. Prepare the journey with AIPE and send its spec to the coordinator of your workstream (agentistics_session_message, kind: question). Wait for the yes: never approve the spec yourself, and with no coordinator running, wait for one. After the yes, run `aipe journey spec --approve --journey <id>` and comment on your board task: "approved by the workstream\'s coordinator, session <the coordinator\'s session id>, spec v<version>". Never name the person as the approver. Then run `aipe session dispatch --journey <id>` and follow it with `aipe session collect --journey <id>`. Each agent also sends you a handback: if one stops without sending it, run `aipe session collect` again for that journey.'
+
+/** The same, for Loopwright's worker mode. */
+export const LOOPWRIGHT_LEADER_LINE = 'Specialists: this workstream opens Loopwright agents as your ordinary workers (its worker mode). At the repository root, first run `node .loopwright/loop/cli.mjs worker check --workers agentistics`: if it refuses, tell the coordinator of your workstream what it said (agentistics_session_message, kind: block) and open nothing. Then run the work with `/execute-issue <reference> --workers agentistics`. Loopwright needs a person\'s approval of the task\'s text: ask for it through the coordinator, and never give it on the person\'s behalf. A window that waits for an approval is the person\'s: say which one, and never answer it.'
+
+/** A Loopwright worker's role line: no hand-back, and no claim that it implements or commits (it may plan or review). */
+export const LOOPWRIGHT_WORKER_ROLE_LINE = 'Your role here: WORKER. You do the one piece your prompt names and answer where it says, in a file your leader reads; do not orchestrate other sessions.'
 
 /** The one extra line of a worker whose task AIPE's dispatch filed (`specialistSourceOfTask`). */
 export const AIPE_AGENT_LINE = 'AIPE opened you for your leader: after recording the result where your brief says, also send your leader a handback (agentistics_session_message, kind: handback) with the status, the PR link and the evidence. If the status is blocked or escalated, send it with kind: block instead.'
@@ -194,6 +202,7 @@ export function contextText(i: ContextInput): string {
   const now = i.now ?? Date.now()
   const away = awayActive(i.away, now)
   const worker = i.role === 'worker'
+  const byFile = worker && i.loopwrightWorker === true
   const coordinator = i.role === 'coordinator'
   // A brief exists when the person gave one or a leader started this session (it passes the spec in the prompt).
   const hasBrief = i.hasBrief ?? !!i.parentId
@@ -212,12 +221,12 @@ export function contextText(i: ContextInput): string {
     briefingText(i.lang ?? 'en', { planLimitsAvailable: planLimits && !worker && !coordinator, away }),
     ...(i.packsBriefing ? [i.packsBriefing[i.lang === 'pt' ? 'pt' : 'en']] : []),
     ...(i.nayFixed ? [NAY_FIXED_BRIEFING] : [
-      roleLine(i.role),
+      byFile ? LOOPWRIGHT_WORKER_ROLE_LINE : roleLine(i.role),
       // The leader's mandatory rules, once; a session with no role yet may become leader and gets them up front.
       ...(coordinator ? [coordinatorRulesText()] : planLimits && !worker ? [i.role === 'leader' ? leaderRulesText() : `If you are or become the leader. ${leaderRulesText()}`] : []),
     ]),
     ...awayBriefingLines(i.away, i.role, now, { planLimitsInBriefing: planLimits, ruleInBriefing: true, lang: i.lang }),
-    ...flowLines(i.lang ?? 'en', i.role, !!i.taskId),
+    ...flowLines(i.lang ?? 'en', i.role, !!i.taskId, byFile),
   ]
   // The fixed conversation opens no leaders or workers, whatever role a hand-off left on it.
   if (!i.nayFixed) switch (i.role) {
@@ -251,10 +260,10 @@ export function contextText(i: ContextInput): string {
     const sub = i.subtaskId ? `, subtask ${i.subtaskId}${i.subtaskTitle ? ` "${i.subtaskTitle}"` : ''}` : ''
     lines.push(
       `This session belongs to Agentask task ${i.taskId}${i.taskTitle ? ` "${i.taskTitle}"` : ''}${sub}. Record progress there: comment on the subtask (or the task) at each milestone and move its status; never mark it done before the user validates.`,
-      'Board lifecycle: you are filed on this task/subtask (in_progress); a handback (kind=handback via agentistics_session_message) moves your subtask to in_review (if the board has that status); it becomes done only after approval.',
+      ...(byFile ? [] : ['Board lifecycle: you are filed on this task/subtask (in_progress); a handback (kind=handback via agentistics_session_message) moves your subtask to in_review (if the board has that status); it becomes done only after approval.']),
     )
     if (worker && i.subtaskId) lines.push(`Evidence: before your piece can move to review the server needs proof it can check, bound to your current commit: agentistics_task_evidence { ref: "${i.taskId}", subtaskId: "${i.subtaskId}", kind: screenshot|api-capture|test-log|report|probe, filePath|fileId|repoRef|probe } (CLI: agentop task evidence add; agentop evidence capture <url> captures an API response). You never supply a hash or a time; a new commit makes earlier evidence stale.`)
-    if (worker && i.subtaskId) lines.push(`Live step: the Live card derives your step by itself from real signals (session open, first edit, a test run, a commit, your handback). When you know better, report it: agentistics_task_phase { subtaskId: "${i.subtaskId}", action: "step", step: <1..5> } — running: 1 reading, 2 implementing, 3 testing, 4 saving (commit), 5 handing over.`)
+    if (worker && !byFile && i.subtaskId) lines.push(`Live step: the Live card derives your step by itself from real signals (session open, first edit, a test run, a commit, your handback). When you know better, report it: agentistics_task_phase { subtaskId: "${i.subtaskId}", action: "step", step: <1..5> } — running: 1 reading, 2 implementing, 3 testing, 4 saving (commit), 5 handing over.`)
   } else {
     lines.push('This session is not linked to a task. Follow flow step "Task" above unless this is a quick question.')
   }
@@ -271,10 +280,10 @@ export function contextText(i: ContextInput): string {
     lines.push(`The coordinator of your workstream "${i.coordinator.workstream}" is session ${i.coordinator.id}. When you finish, get blocked or need a decision, hand back to it with agentistics_session_message (kind: handback | block | question) — not to the user.`)
   } else if (i.parentId) {
     lines.push(
-      `You were started by session ${i.parentId}${i.parentTitle ? ` ("${i.parentTitle}")` : ''}. When you finish, get blocked or need a decision, report to it with agentistics_session_message (kind: handback | block | question) — not to the user — and keep working only on what it asked.`,
+      `You were started by session ${i.parentId}${i.parentTitle ? ` ("${i.parentTitle}")` : ''}. When you ${byFile ? '' : 'finish, '}get blocked or need a decision, report to it with agentistics_session_message (kind: ${byFile ? '' : 'handback | '}block | question) — not to the user — and keep working only on what it asked.`,
     )
   }
-  if (i.specialists === 'aipe' && i.role === 'leader') lines.push(AIPE_LEADER_LINE)
+  if (i.specialists && i.role === 'leader') lines.push(i.specialists === 'aipe' ? AIPE_LEADER_LINE : LOOPWRIGHT_LEADER_LINE)
   if (worker && specialistSourceOfTask(i.taskTitle) === 'aipe') lines.push(AIPE_AGENT_LINE)
   if (i.handoffTakeover || i.handoffRelay) lines.push(HANDOFF_TAKEOVER_LINE)
   if (i.handoffRelay) lines.push(i.handoffRelay)

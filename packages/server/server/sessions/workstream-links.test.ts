@@ -210,14 +210,14 @@ describe('the briefing', () => {
     await patchSession(done, { endedAt: new Date().toISOString() })
     const ws = await workstream(coordinator, [lead, done])
     const base = { sessionId: 's', cwd: '/x' }
-    const forCoordinator = contextText({ ...base, role: 'coordinator', ...(await workstreamBriefing('coordinator', { predecessorId: coordinator }, backend)) })
+    const forCoordinator = contextText({ ...base, role: 'coordinator', ...(await workstreamBriefing('coordinator', { predecessorId: coordinator, cwd: '/w' }, backend)) })
     expect(forCoordinator).toContain(`You coordinate the workstream "ws ${ws}". Subject: the subject`)
     expect(forCoordinator).toContain('the instructions')
     expect(forCoordinator).toContain(`Its running leaders: conv-${lead} ("L ${lead}").`)
-    const forLeader = contextText({ ...base, role: 'leader', parentId: 'previous-leader', ...(await workstreamBriefing('leader', { predecessorId: lead }, backend)) })
+    const forLeader = contextText({ ...base, role: 'leader', parentId: 'previous-leader', ...(await workstreamBriefing('leader', { predecessorId: lead, cwd: '/w' }, backend)) })
     expect(forLeader).toContain(`is session conv-${coordinator}.`)
     expect(forLeader).not.toContain('previous-leader')
-    expect(await workstreamBriefing('worker', { predecessorId: lead }, backend)).toEqual({})
+    expect(await workstreamBriefing('worker', { predecessorId: lead, cwd: '/w' }, backend)).toEqual({})
   })
 })
 

@@ -58,6 +58,29 @@ off reaches its successor. The board comment is the agent session's, so it carri
 The leader runs `aipe session collect` when an agent stops without a handback. The server never reads
 or writes the AIPE ledger.
 
+## Loopwright specialists
+
+A workstream whose resolved flow policy says `specialists: "loopwright"` tells its leader about
+[Loopwright](https://github.com/SamuelDenani/loopwright)'s worker mode (written against v0.6.0, its
+`docs/loopwright/workers.md`). Agentistics never runs Loopwright and never reads or writes its ledger: the
+leader runs it, and Loopwright opens, briefs, waits for and closes its own workers.
+
+The leader gets one paragraph (`LOOPWRIGHT_LEADER_LINE`), whether a coordinator, a single start or a
+batch opened it: run `worker check --workers agentistics` first, then `/execute-issue <reference>
+--workers agentistics`, ask for the person's approval of the task's text through the coordinator, and
+never answer an approval window. It never gets AIPE's paragraph too.
+
+The paragraph needs `.loopwright/loop/commands/worker.mjs` at the root of the checkout the leader starts
+in (a linked worktree is its own checkout). Agentistics only looks for the file and runs nothing from the
+repository. Without it the session starts normally and the start prints
+`specialists: unavailable (...)`, where AIPE's does.
+
+A session started with Loopwright's worker prompt (`Read .loopwright/run/<dispatch>/prompt.md and carry it
+out.`) and the worker role gets no hand-back line, under any policy: Loopwright's guard refuses
+`kind: handback`, and the answer is a file the leader reads.
+
+The model stays Loopwright's. It passes `--model` for each agent, and a model the command states wins over
+the flow policy.
 
 ## The doors
 

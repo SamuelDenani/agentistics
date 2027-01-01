@@ -28,6 +28,8 @@ interface NayFixedDoc {
   conversationId?: string
 }
 
+const fixedFile = (dataDir = AGENTISTICS_DATA_DIR): string => join(dataDir, NAY_FIXED_FILE)
+
 /** `null` = the file is there and cannot be parsed. A missing file is an empty record. */
 async function load(file: string): Promise<NayFixedDoc | null> {
   let text: string
@@ -55,13 +57,13 @@ export function resolveFixed<R extends TeamRow>(rows: readonly R[], sessionId: s
 }
 
 /** The record, when this build can read it. Never writes. */
-const seatDoc = async (dataDir: string): Promise<(NayFixedDoc & { sessionId: string }) | undefined> => {
-  const doc = await load(join(dataDir, NAY_FIXED_FILE)).catch(() => null)
+const seatDoc = async (dataDir?: string): Promise<(NayFixedDoc & { sessionId: string }) | undefined> => {
+  const doc = await load(fixedFile(dataDir)).catch(() => null)
   return doc?.sessionId && doc.version <= VERSION ? { ...doc, sessionId: doc.sessionId } : undefined
 }
 
 /** The session holding the fixed conversation's seat now. Being in Nay's folder grants nothing. */
-export async function fixedSeat(rows: readonly TeamRow[], dataDir = AGENTISTICS_DATA_DIR): Promise<string | undefined> {
+export async function fixedSeat(rows: readonly TeamRow[], dataDir?: string): Promise<string | undefined> {
   const doc = await seatDoc(dataDir)
   return doc && resolveFixed(rows, doc.sessionId, doc.conversationId).id
 }
@@ -70,7 +72,7 @@ export async function fixedSeat(rows: readonly TeamRow[], dataDir = AGENTISTICS_
 export async function takesFixedSeat(
   rows: readonly TeamRow[],
   of: { predecessorId?: string | undefined; resumeId?: string | undefined },
-  dataDir = AGENTISTICS_DATA_DIR,
+  dataDir?: string,
 ): Promise<boolean> {
   const doc = await seatDoc(dataDir)
   if (!doc) return false
@@ -82,7 +84,7 @@ export async function takesFixedSeat(
 export interface NayRequest { id: string; workstream?: string; state: 'open' | 'returned'; at: string; text: string }
 
 /** What is stored, as stored: a file that cannot be read is said, never shown as an empty list. */
-async function fixedRequests(dataDir: string): Promise<Pick<NayFixedReply, 'requests' | 'requestsUnreadable'>> {
+async function fixedRequests(dataDir?: string): Promise<Pick<NayFixedReply, 'requests' | 'requestsUnreadable'>> {
   const stored = await readPersonRequests(dataDir)
   if (stored.unreadable) return { requestsUnreadable: true }
   const mine = stored.doc.requests.filter(r => r.fromRole === 'general' && (r.state === 'open' || r.state === 'returned'))
@@ -136,12 +138,12 @@ export interface NayFixedDeps {
 
 /** Never writes: an unreadable file is set aside by the next open, under the lock. */
 export async function readNayFixed(lang: 'pt' | 'en', deps: Pick<NayFixedDeps, 'dataDir' | 'rows'>): Promise<NayFixedReply> {
-  const doc = await load(join(deps.dataDir ?? AGENTISTICS_DATA_DIR, NAY_FIXED_FILE))
+  const doc = await load(fixedFile(deps.dataDir))
   if (!doc) return fail('unreadable', lang)
   if (doc.version > VERSION) return fail('read_only', lang)
   if (!doc.sessionId) return { ok: true }
   const { id, conversationId } = resolveFixed(await deps.rows(), doc.sessionId, doc.conversationId)
-  return { ok: true, id, ...(conversationId ? { conversationId } : {}), ...await fixedRequests(deps.dataDir ?? AGENTISTICS_DATA_DIR) }
+  return { ok: true, id, ...(conversationId ? { conversationId } : {}), ...await fixedRequests(deps.dataDir) }
 }
 
 /** An open in this process records its own result, and holds the lock `replaceFixedSession` would wait on. */
@@ -156,7 +158,7 @@ export function openNayFixed(
   req: { fresh?: boolean; current?: string },
   deps: NayFixedDeps,
 ): Promise<NayFixedReply> {
-  const file = join(deps.dataDir ?? AGENTISTICS_DATA_DIR, NAY_FIXED_FILE)
+  const file = fixedFile(deps.dataDir)
   // The chain orders calls in this process (a file lock gives up after seconds, a start takes longer).
   return withResumeLock(`nay-fixed:${file}`, () => withFileLock<NayFixedReply>(file, async held => {
     if (held.contended) return fail('busy', lang)
@@ -217,7 +219,7 @@ export function openNayFixed(
 export async function replaceFixedSession(oldId: string, newId: string, deps: { dataDir?: string; rows?: NayFixedDeps['rows'] } = {}): Promise<void> {
   if (opening) return
   try {
-    const file = join(deps.dataDir ?? AGENTISTICS_DATA_DIR, NAY_FIXED_FILE)
+    const file = fixedFile(deps.dataDir)
     const rows = await (deps.rows ?? readRegistry)()
     const names = (d: NayFixedDoc | null): d is NayFixedDoc =>
       !!d && d.version === VERSION && !!d.sessionId && d.sessionId !== newId

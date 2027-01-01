@@ -81,8 +81,8 @@ import { reportFreshSpawn } from './spawn-report'
 import { readHarnessAgents } from './harness-agents-io'
 import { planTakeover, type TakeoverRefusal } from './takeover'
 import { applyRoleTitle, deliverStoredRole, ensureSpawnRole, markRoleDelivered, rekeyStoredRole, requesterRoleFact, spawnRoleOriginFor, storedRoleFor } from './session-roles'
-import { claimCoordinator, recordLeader, spawnWorkstream, workstreamAsksForAipe, workstreamBriefing, workstreamHasCoordinator } from './workstream-store'
-import { specialistSourceOfTask } from './specialists'
+import { askedSpecialists, claimCoordinator, recordLeader, spawnWorkstream, workstreamBriefing, workstreamHasCoordinator } from './workstream-store'
+import { isLoopwrightWorkerPrompt, specialistSourceOfTask } from './specialists'
 import { ensureClaudeProjectTrusted } from './claude-trust'
 import { takesFixedSeat } from './nay-fixed'
 import type { BackendInitialPrompt, BackendSpawn, ManagedSession, SessionBackend, SpawnPlan, SpawnPlanError } from './types'
@@ -654,7 +654,7 @@ async function startSession(
   const kept = await (await import('./workstream-results')).keptResultsFor({ sessionId: id, predecessorId: cmd.handoff ? parentSessionIdForPlan : undefined, coordinatorOf: wantedRole === 'coordinator' ? workstream?.id : undefined, general: nayFixed }, backend)
   const releaseClaim = born.release
   born.release = async () => { await kept.settle(false); await releaseClaim?.() }
-  const ctx = buildSpawnContext(await withPassagem(await withCustodyQueue(await withOwnerRequests({ ...(nayFixed ? { nayFixed } : {}), ...(relay ? { handoffRelay: relay.section } : {}), ...(kept.section ? { keptResults: kept.section } : {}), ...(await resolveContextBrowser(cmd.harness)), ...(cmd.handoff ? { handoffTakeover: true } : {}), ...(await resolveContextAway(away)), sessionId: id, cwd, harness: cmd.harness, lang, ...(await folderCtxFor(folderId)), ...(await resolveContextTaskByRef(filing.taskId, filing.subtaskId)), ...(await resolveContextParent(parentSessionId)), ...(role ? { role } : await resolveContextRole(id, offeredConversationId)), ...(await workstreamBriefing(role, { workstream, predecessorId: cmd.handoff ? parentSessionIdForPlan : undefined }, backend)) })), !!cmd.handoff, cmd.handoffFile ? { handoffFile: cmd.handoffFile } : {}))
+  const ctx = buildSpawnContext(await withPassagem(await withCustodyQueue(await withOwnerRequests({ ...(nayFixed ? { nayFixed } : {}), ...(relay ? { handoffRelay: relay.section } : {}), ...(kept.section ? { keptResults: kept.section } : {}), ...(await resolveContextBrowser(cmd.harness)), ...(cmd.handoff ? { handoffTakeover: true } : {}), ...(await resolveContextAway(away)), sessionId: id, cwd, harness: cmd.harness, lang, ...(await folderCtxFor(folderId)), ...(await resolveContextTaskByRef(filing.taskId, filing.subtaskId)), ...(await resolveContextParent(parentSessionId)), ...(role ? { role } : await resolveContextRole(id, offeredConversationId)), ...(await workstreamBriefing(role, { workstream, predecessorId: cmd.handoff ? parentSessionIdForPlan : undefined, cwd }, backend)), ...(isLoopwrightWorkerPrompt(cmd.prompt) ? { loopwrightWorker: true } : {}) })), !!cmd.handoff, cmd.handoffFile ? { handoffFile: cmd.handoffFile } : {}))
   // PLAN.ACCOUNTS D3 — one decision for every door (`spawn-account.ts`). An agent is asking when
   // this command runs inside a pane that can prove its identity.
   const agentCaller = await callerHoldsIdentity(callerSessionId())
@@ -1100,7 +1100,7 @@ export async function batch(
     const batchRole = g.ok ? g.role : undefined
     const role = batchRole ? await ensureSpawnRole([offeredConversationId, id], batchRole, undefined, await spawnRoleOriginFor(parentSessionId, parentVerified)) : undefined
     // A batch-opened leader gets its workstream lines only where they carry the specialists paragraph.
-    const specialists = workstream && await workstreamAsksForAipe(workstream) ? await workstreamBriefing(role, { workstream }, backend) : {}
+    const specialists = workstream && await askedSpecialists(workstream) !== 'none' ? await workstreamBriefing(role, { workstream, cwd }, backend) : {}
     const ctx = buildSpawnContext({ ...specialists, ...(await resolveContextBrowser(spec.harness)), ...(await resolveContextAway(away)), sessionId: id, cwd, harness: spec.harness, lang, ...(await folderCtxFor(filing.folderId)), ...(await resolveContextParent(parentSessionId)), ...(role ? { role } : await resolveContextRole(id, offeredConversationId)), ...(await resolveContextTask(filing.taskId, filing.subtaskId, cmd.task)) })
     const account = decideSpawnAccount({
       harness: spec.harness, ...(spec.account ? { requested: spec.account } : {}), agentCaller, context: accountContext,
