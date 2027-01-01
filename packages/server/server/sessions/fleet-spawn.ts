@@ -62,6 +62,10 @@ export interface FleetSpawnBody {
   /** Board ids of the task / subtask the session is created for (context only; the client files it). */
   taskId?: unknown
   subtaskId?: unknown
+  /** `coordinator` starts a workstream's coordinator (the person only, judged by the spawn gate); anything else is ignored. */
+  role?: unknown
+  /** The id or name of the workstream that coordinator runs; read only with `role: 'coordinator'`. */
+  workstream?: unknown
   /** DSL.TIPO-SESSAO — `engine`: an agent's delegation (in process), judged by the spawn gate as an agent, never the owner. */
   door?: unknown
   /** The task/subtask the spawn gate judges it for, when the caller files it only after the start. */
@@ -128,7 +132,9 @@ export interface FleetSpawnPlan {
   mode?: CanonicalMode
   label?: string
   /** A leader title prefix is an explicit leader-role request, shared with the CLI path. */
-  role?: 'leader'
+  role?: 'leader' | 'coordinator'
+  /** The workstream a coordinator is started for, as the caller named it. */
+  workstream?: string
   /** Per-session autonomous mode as requested (absent = inherit). */
   away?: AwaySpawnRequest
   /** Always false — see the header. */
@@ -259,7 +265,8 @@ export function planFleetSpawn(
   const parentSessionId = text(body.parent)
   const prompt = text(body.prompt)
   const label = text(body.label)
-  const role = label && hasRolePrefix(label) ? 'leader' as const : undefined
+  const role = body.role === 'coordinator' ? 'coordinator' as const : label && hasRolePrefix(label) ? 'leader' as const : undefined
+  const workstream = role === 'coordinator' ? text(body.workstream) : undefined
   const force = readForce(body.force)
   const handoff = parentSessionId && body.handoff === true
   const parentVerified = parentSessionId && body.parentVerified === true
@@ -283,6 +290,7 @@ export function planFleetSpawn(
       ...(mode ? { mode } : {}),
       ...(label ? { label } : {}),
       ...(role ? { role } : {}),
+      ...(workstream ? { workstream } : {}),
       ...(body.door === 'engine' ? { spawnDoor: 'engine' as const } : {}),
       ...(text(body.gateTaskId) ? { gateTaskId: text(body.gateTaskId)! } : {}),
       ...(text(body.gateSubtaskId) ? { gateSubtaskId: text(body.gateSubtaskId)! } : {}),

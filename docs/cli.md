@@ -341,7 +341,7 @@ agentop session <harness> --role leader --workstream <ref> ...
 - `--workstream` goes with `--role leader` or `--role coordinator`, on `session <harness>` only, and
   not with `--handoff`.
 
-The web app, the control center and VS Code cannot start a coordinator yet.
+The web app starts one from the Channels page (`/leadership/channels`); the control center and VS Code cannot yet.
 
 The workstream itself is created and edited with [`agentop workstream`](#workstream).
 

@@ -167,8 +167,13 @@ export interface ReachInventory { base: string; writers: Record<string, string[]
  * workstream operation) and `sessions/cli-workstream.ts` (the CLI door) reach the workstream store, so each adds one helper
  * entry. The pinned help text in `server/bin/cli.ts` (reach) is REPLACED by its new wording with the `workstream` line.
  * No raw writer site, no new fs module, no task/delivery book reached.
+ *
+ * CHANNELS PAGE admission (2026-12-31, fork issue #12, approved by the repository owner): `web/src/lib/workstreams.ts` and
+ * `web/src/pages/leadership/ChannelsPage.tsx` inherit the helper capability of the web event stream and fleet modules they
+ * import; `server/sse.ts` names the data dir twice more to watch `workstreams.json`. No raw writer site, no new fs
+ * module, no task/delivery book reached.
  */
-export const R3_INVENTORY_DIGEST = '3b253fcbd6cabd3ad2c82b9dd388b6c4bbfead79a105c27a22be51e5aca8fafc'
+export const R3_INVENTORY_DIGEST = '6846ccd0d314f57a1d959298d492f7d009be23ec8b360666844f276ef4019a99'
 export function r3Inventory(): ReachInventory {
   const text = readFileSync(join(import.meta.dir, 'guard-inventory-r3.fixture.json'), 'utf8')
   if (digest(text) !== R3_INVENTORY_DIGEST) throw new Error('Historical guard inventory changed: the S2a r3 ceiling is pinned; a writer or a book reference may disappear, never be added')
@@ -229,6 +234,6 @@ export function helperInventory(sources: Readonly<Record<string, string>>, base 
 /** r5 pins existing helper reuse independently; new importers must never be added to this ceiling (one admission: VOICE TRANSCRIPTION, above). */
 export function helperCeiling(): Record<string, string[]> {
   const text = readFileSync(join(import.meta.dir, 'guard-helpers.fixture.json'), 'utf8')
-  if (digest(text) !== 'fa3f404029070fb9415b3a2f3ae77509a083e460c6ee8e493a1121fc392367b1') throw new Error('Historical raw-writer helper inventory changed: shrink only')
+  if (digest(text) !== '0919159949df77d3e5368b7eae11182a8ac4e7b5600a5523e18a0a0af39145ff') throw new Error('Historical raw-writer helper inventory changed: shrink only')
   return JSON.parse(text)
 }
