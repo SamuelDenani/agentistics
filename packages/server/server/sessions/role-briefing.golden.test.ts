@@ -34,6 +34,8 @@ function record(): Record<string, string[]> {
       }
     }
   }
+  // A leader of a workstream that asks for no specialists (`sessions/specialists.ts`): its words must not move either.
+  out['leader contextText en led'] = contextText({ ...full, role: 'leader', coordinator: { id: 'c1', workstream: 'W' } }).split('\n')
   return out
 }
 

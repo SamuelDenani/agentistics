@@ -2365,6 +2365,9 @@ export async function spawnManaged(req: {
     effort = chosen.effort
     if (chosen.notices.length) launchNotices = chosen.notices.map(n => ({ ...n, message: launchNoticeText(n, req.harness, lang === 'pt' ? 'pt' : 'en') }))
   }
+
+  // The briefing below looks `aipe` up: a server with a bare PATH needs the user's bin directories first.
+  adoptUserBinOnPath()
   const ctx = buildSpawnContext(await withPassagem(await withCustodyQueue(await withOwnerRequests({
       ...(await workstreams.workstreamBriefing(storedContextRole.role, { workstream, predecessorId }, backend)),
       ...(relay ? { handoffRelay: relay.section } : {}),
