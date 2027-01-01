@@ -452,6 +452,9 @@ opened a moment ago has drawn nothing: keys sent then are buffered and answer wh
 which in a new folder is the trust dialog. So a send (composer, CLI, another session, the leader's
 `/rename`) waits up to 15 s, refuses on a dialog with nothing typed, and counts a session that ends
 on those keys as NOT delivered. A session-to-session send answers only with the real outcome.
+Two things are not that: a line that ends the session by itself (`/exit`, `/quit`), and a tmux that
+cannot be read after the send — not knowing is never "the session closed", so a send that worked
+stays delivered and one that failed is reported as unconfirmed.
 
 claude's dialog footers change between releases (2.1.352 lowercased all of them), so a footer is not
 the only guard: claude is typed into only while its own input box is on screen (`claudeInputBox`).

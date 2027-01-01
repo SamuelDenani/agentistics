@@ -91,8 +91,23 @@ export async function awaitTypablePane(
 const YOUNG_MS = 60_000
 const SETTLE_MS = 1_500
 
+/** `undefined` when the list could not be read: not knowing is never "it ended". */
+export async function paneAlive(list: () => Promise<readonly { id: string; alive: boolean }[]>, id: string): Promise<boolean | undefined> {
+  try {
+    return (await list()).some(b => b.id === id && b.alive)
+  } catch {
+    return undefined
+  }
+}
+
+/** A line that ends the session by itself: its pane closing is the command working, not a lost message. */
+export function endsSession(harness: HarnessId, line: string): boolean {
+  const typed = line.trim()
+  return /^\/(exit|quit)$/.test(typed) || (harness === 'claude' && /^(exit|quit|:q!?|:wq!?)$/.test(typed))
+}
+
 /** Did the session end on the very keys just typed? */
-export async function closedAfterSend(alive: () => Promise<boolean>, bornMs: number, settleMs = SETTLE_MS): Promise<boolean> {
+export async function closedAfterSend(alive: () => Promise<boolean | undefined>, bornMs: number, settleMs = SETTLE_MS): Promise<boolean> {
   if (Date.now() - bornMs < YOUNG_MS) await sleep(settleMs)
-  return !(await alive())
+  return (await alive()) === false
 }
