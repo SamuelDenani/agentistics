@@ -622,6 +622,12 @@
       "ident:AGENTISTICS_DATA_DIR",
       "ident:AGENTISTICS_DATA_DIR"
     ],
+    "server/server/sessions/nay-fixed.ts": [
+      "ident:AGENTISTICS_DATA_DIR",
+      "ident:AGENTISTICS_DATA_DIR",
+      "ident:AGENTISTICS_DATA_DIR",
+      "ident:AGENTISTICS_DATA_DIR"
+    ],
     "server/server/sessions/workstream-store.ts": [
       "ident:AGENTISTICS_DATA_DIR",
       "ident:AGENTISTICS_DATA_DIR",
@@ -713,7 +719,8 @@
       "text:nothing — `.agentistics/preferences.json` is the authoritative copy",
       "text:referring into `.agentistics/content`. Not carried either: that content is itself a `secret` ",
       "text:.agentistics/workstreams.json",
-      "text:.agentistics/workstream-requests.json"
+      "text:.agentistics/workstream-requests.json",
+      "text:.agentistics/nay-fixed.json"
     ],
     "server/server/backup/backup-store.ts": [
       "ident:AGENTISTICS_DATA_DIR",

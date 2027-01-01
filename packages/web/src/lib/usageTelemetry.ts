@@ -7,6 +7,7 @@ import { createUsageQueue, installActionObserver, sendUsage, sendUsageOnLeave, t
 export const USAGE_ROUTES: Record<string, FeatureName | null> = {
   '/': 'web.rota.inicio', '/usage': 'web.rota.custos', '/usage/plan': 'web.acao.custos.limites', '/usage/limits': 'web.acao.custos.limites', '/usage/history': 'web.rota.custos',
   '/leadership': 'web.rota.sessoes', '/leadership/checkins': 'web.rota.sessoes', '/leadership/handoffs': 'web.rota.sessoes', '/leadership/away': 'web.rota.sessoes', '/leadership/channels': 'web.rota.sessoes',
+  '/nay': 'web.rota.sessoes',
   '/costs': 'web.rota.custos', '/top': 'web.rota.top', '/sessions': 'web.rota.sessoes', '/sessions/:sessionId': 'web.rota.sessoes.detalhe', '/sessions/:sessionId/terminal': 'web.rota.sessoes.terminal',
   '/workflows': 'web.rota.fluxos', '/projects': 'web.rota.repositorios', '/repositories': 'web.rota.repositorios', '/repo/:id': 'web.rota.repositorios.detalhe',
   '/tasks': 'web.rota.tarefas', '/tasks/metrics': 'web.acao.tarefa.metricas', '/tasks/board': 'web.rota.tarefas', '/tasks/table': 'web.rota.tarefas', '/tasks/live': 'web.acao.live.abrir', '/tasks/calendar': 'web.acao.calendario.abrir', '/tasks/activity': 'web.rota.tarefas', '/tasks/:id': 'web.rota.tarefas.detalhe',

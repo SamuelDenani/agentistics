@@ -93,6 +93,15 @@ export function openSession(state: DockState, id: string): DockState {
   return { ...state, open: true, panelSession: id }
 }
 
+/** What the dock draws while a page shows that session itself: never twice on screen. Stored state is untouched. */
+export function withoutSession(state: DockState, isIt: (id: string) => boolean): DockState {
+  return {
+    ...state,
+    panelSession: state.panelSession && isIt(state.panelSession) ? null : state.panelSession,
+    windows: state.windows.filter(w => !isIt(w.id)),
+  }
+}
+
 /** Move the panel's session into a window of its own, cascaded so windows never stack exactly. */
 export function detachSession(state: DockState, id: string, vp: Viewport): DockState {
   if (state.windows.some(w => w.id === id)) return openSession(state, id)

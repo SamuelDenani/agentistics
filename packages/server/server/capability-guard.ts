@@ -69,6 +69,9 @@ const EXACT: ReadonlyMap<string, keyof Capabilities> = new Map<string, keyof Cap
   // tool policy's NEVER entry for it (packages/core/src/agentToolPolicy.ts) is checked against an
   // explicit line, not against whatever the prefix happens to say.
   ['/api/fleet/transcribe', 'localShell'],
+  // The one fixed Nay conversation: it reopens and ENDS a session by itself, so it needs the host power
+  // (the prefix below would say so too; named so the decision is explicit).
+  ['/api/fleet/nay/fixed', 'localShell'],
   // THE CHAT half of the session fleet, named one operation at a time. The `/api/fleet` PREFIX below
   // stays `localShell`, so every fleet route NOT named here (terminal screen, input socket, resize,
   // attach ticket, tree/editor, artifacts and files, step, workflows, snapshot, …) is host power,

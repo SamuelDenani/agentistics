@@ -36,13 +36,34 @@ engine:
   `planNayPlacement`), so ending a conversation — from the chat's "Encerrar", the row menu, the
   cockpit or a reboot — moves it on its own. A failed filing never turns a started session into a
   reported failure.
-- **Gates.** `/api/fleet/nay` rides `/api/fleet`'s `localShell` guard (`capability-guard.ts`) and
+- **Gates.** `/api/fleet/nay` rides the named `localChat` guard (`capability-guard.ts`) and
   additionally requires the chat switch (`chatAllowed`, Settings → Chat; ON unless turned off,
-  owner decision 2026-09-29). So Nay is unavailable on a
-  any profile where host power is off.
+  owner decision 2026-09-29). The fixed conversation (below) is stricter: it takes `localShell`.
 
 The old one-shot `claude --print` path (`/api/chat-tty` driving `TtyChat.tsx`) is gone for Nay; the
 component was deleted in #780.
+
+## The fixed conversation (`/nay`)
+
+One Nay conversation is always the same one, on its own page (Sessions › Nay). It is the workspace's
+`SessionChat` at full size, not a second chat.
+
+- **Recorded by session id** in `~/.agentistics/nay-fixed.json` (`sessions/nay-fixed.ts`), because the
+  directory is not enough: several sessions share it and the `own-agent` responder runs in another one.
+  Same file rules as `workstreams.json`: mode 0600, cross-process lock, an unreadable file is set aside
+  and never overwritten, a file from a newer version is left alone, and `agentop backup` carries it.
+- **Reopens and hand-offs are the same conversation**: the id is read through `currentLeaderId`.
+- **`GET /api/fleet/nay/fixed`** says which session it is and starts nothing.
+- **`POST /api/fleet/nay/fixed`** opens it: the live session is returned; an ended one that can be
+  reopened is reopened; otherwise `startNaySession` starts one (same persona and defaults as "New
+  conversation", never queued under memory pressure). Calls at once start one session, and a failed
+  start records nothing. `{fresh: true, current: <id>}` ends the current session, files it under
+  "Nay › Inativas" and starts another.
+- **Visiting the page never starts a session** (a start spends quota); a button does.
+- **Gates**: `localShell` (it reopens and ends sessions) and the chat switch. The page's nav entry is
+  hidden where Nay is not offered.
+- **The dock** marks the conversation "Fixed" and opens the page for it. While `/nay` is on screen the
+  dock leaves that session to the page, so it is never drawn twice.
 
 ## The panel
 

@@ -25,13 +25,13 @@ import { NayWindowFrame, IconButton, LabelButton } from './NayWindowFrame'
 import { EngineSurfaceButtons } from '../EngineSurfaceButtons'
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { requestUsagePage } from '../../lib/usagePageRequests'
-import { ArrowLeft, Loader2, MoreVertical, PictureInPicture2, Plus, Power, SquareArrowOutUpRight, X } from 'lucide-react'
-import { isNayCwd, nayPlacementRows, planNayPlacement, sessionIdentityKey, type Filters, type SessionMeta } from '@agentistics/core'
+import { ArrowLeft, Loader2, MoreVertical, PictureInPicture2, Pin, Plus, Power, SquareArrowOutUpRight, X } from 'lucide-react'
+import { isNayCwd, nayPlacementRows, planNayPlacement, sessionIdentityKey, type Filters } from '@agentistics/core'
 import type { ControlSession } from '@agentistics/tui/control/session-fleet'
 import { sessionRunning } from '@agentistics/tui/control/session-dimensions'
 import type { AppContext } from '../../lib/app-context'
 import { useFleet, useFleetIndex, type FleetActionId } from '../../lib/fleet'
-import { sessionPlanFactor } from '../../lib/costBasis'
+import { composerMetrics, fleetKeyOf, nayFixedRow, useNayFixed } from '../../lib/nayFixed'
 import { versionedAsset } from '../../lib/brand'
 import { sessionCardStyle } from '../../lib/sessionCardStyle'
 import { readAsideGroupPrefs, subscribeAsideGroupPrefs } from '../../lib/sessionsAsidePrefs'
@@ -50,9 +50,9 @@ import { toggleSessionMuted } from '../../lib/mutedSessions'
 import { LINK_TASK, NAY_COPY_ID, NAY_GO_TO, UNLINK_TASK, nayRowMenuEntries, type RowVerb } from '../../lib/rowMenu'
 import {
   applyUndockRequest, clampPanelSize, closeMinimizedWindow, closeWindow, detachSession, dockSession, minimizeWindow, openSession, parseDockState,
-  placeWindow, pruneDock, anchorDock, resizeAnchored, PANEL_DEFAULT, dockZIndex, type DockState, type NayWindow, type Size,
+  placeWindow, pruneDock, anchorDock, resizeAnchored, PANEL_DEFAULT, dockZIndex, withoutSession, type DockState, type NayWindow, type Size,
 } from '../../lib/nayDock'
-import { SessionChat, type SessionComposerMetrics } from '../sessions/SessionChat'
+import { SessionChat } from '../sessions/SessionChat'
 import { SessionsAside } from '../nav/SessionsAside'
 import { MinimizedMenu } from './MinimizedMenu'
 import { NayFab } from './NayFab'
@@ -179,13 +179,17 @@ export function NayDock({ lang, isMobile, ctx, filters, activeOnly, renderUpdate
   const navigate = useNavigate()
   // "Go to session": the workspace route for it, leaving the dock and every window exactly as they are.
   const goToSession = useCallback((id: string) => navigate(sessionPath(id)), [navigate])
-  const inSession = pathname.startsWith('/sessions/')
+  // `/nay` IS the fixed conversation: the dock leaves that session to the page.
+  const fixed = useNayFixed(lang, fleetKeyOf(fleet.rows), !unsupported)
+  const fixedId = nayFixedRow(fleet.rows, fixed)?.id
+  const onNayPage = pathname === '/nay'
+  const inSession = onNayPage || pathname.startsWith('/sessions/')
   // The session on screen, for the notifications: a card about it is never shown, and opening one
   // is what "not opened for a while" is measured from.
   useEffect(() => {
-    const id = inSession ? decodeURIComponent(pathname.slice('/sessions/'.length).split('/')[0] ?? '') : ''
+    const id = onNayPage ? fixedId : inSession ? decodeURIComponent(pathname.slice('/sessions/'.length).split('/')[0] ?? '') : ''
     setOpenSession(id || null)
-  }, [pathname, inSession])
+  }, [pathname, inSession, onNayPage, fixedId])
   const shownInSession = useNayFabShownInSession()
   const fabVisible = minimizedSurfaces.length > 0 || nayFabVisible({ isMobile, inSession, shownInSession })
   // The button's place and its three motion choices live in a shared store: Settings → Chat edits
@@ -250,7 +254,14 @@ export function NayDock({ lang, isMobile, ctx, filters, activeOnly, renderUpdate
     return true
   }, [act])
 
-  const open = useCallback((id: string) => setDock(d => openSession(d, id)), [])
+  const isFixed = useCallback((id: string) => fixedId !== undefined && findSession(id)?.id === fixedId, [fixedId, findSession])
+  // The fixed conversation opens on its own page; everything else in the dock.
+  const open = useCallback((id: string) => {
+    if (!isFixed(id)) { setDock(d => openSession(d, id)); return }
+    setDock(d => ({ ...d, open: false }))
+    navigate('/nay')
+  }, [isFixed, navigate])
+  const shown = onNayPage ? withoutSession(dock, isFixed) : dock
   useEffect(() => {
     if (isMobile) return
     const onUndock = (event: Event) => {
@@ -332,18 +343,7 @@ export function NayDock({ lang, isMobile, ctx, filters, activeOnly, renderUpdate
     [act],
   )
 
-  const metricsFor = useCallback((s: ControlSession): SessionComposerMetrics => {
-    const meta: SessionMeta | undefined = s.conversationId !== undefined
-      ? ctx.data?.sessions?.find(x => x.session_id === s.conversationId)
-      : undefined
-    return {
-      meta,
-      currency: ctx.currency,
-      brlRate: ctx.brlRate,
-      costBasis: ctx.costBasis,
-      planFactor: sessionPlanFactor(ctx.planBasis.basis, s.harness),
-    }
-  }, [ctx])
+  const metricsFor = useCallback((s: ControlSession) => composerMetrics(s, ctx), [ctx])
 
   /** One session's chat, or the sentence that says why it is not there. */
   const renderSession = (id: string, onReopened: (next: string) => void): ReactNode => {
@@ -401,7 +401,7 @@ export function NayDock({ lang, isMobile, ctx, filters, activeOnly, renderUpdate
     window.addEventListener('pointerup', up)
   }
 
-  const panelSession = dock.panelSession
+  const panelSession = shown.panelSession
   const panelRow = panelSession ? findSession(panelSession) : undefined
   const panelTitle = panelRow?.title ?? 'Nay'
 
@@ -515,11 +515,12 @@ export function NayDock({ lang, isMobile, ctx, filters, activeOnly, renderUpdate
   const echoStyle = followOn && (dockStyle === 'trail' || dockStyle === 'comet')
 
   // Above every detached window, or one overlapping the dock takes its clicks (see `dockZIndex`).
-  const dockZ = dockZIndex(dock.windows.filter(w => !w.minimized))
+  const dockZ = dockZIndex(shown.windows.filter(w => !w.minimized))
   // What the person can see: every detached window that is not minimized, plus the session the open
   // dock shows. No card is raised about those (see `setVisibleSessions`).
   const visibleKey = [
-    ...(isMobile ? [] : dock.windows.filter(w => !w.minimized).map(w => w.id)),
+    ...(isMobile ? [] : shown.windows.filter(w => !w.minimized).map(w => w.id)),
+    ...(onNayPage && fixedId ? [fixedId] : []),
     ...(dock.open && panelSession ? [panelSession] : []),
   ].join('\n')
   useEffect(() => { setVisibleSessions(visibleKey ? visibleKey.split('\n') : []) }, [visibleKey])
@@ -616,7 +617,7 @@ export function NayDock({ lang, isMobile, ctx, filters, activeOnly, renderUpdate
           </div>
         </>)}
         <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
-          <EngineSurfaceButtons placement="nay-dock" sessionId={dock.panelSession} lang={pt ? 'pt' : 'en'} />
+          <EngineSurfaceButtons placement="nay-dock" sessionId={panelSession} lang={pt ? 'pt' : 'en'} />
           <DockSettings pt={pt} isMobile={isMobile} open={settingsOpen} onToggle={() => setSettingsOpen(o => !o)} />
           <IconButton label={pt ? 'Fechar' : 'Close'} onClick={() => setDock(d => ({ ...d, open: false }))} isMobile={isMobile}>
             <X size={15} />
@@ -639,7 +640,7 @@ export function NayDock({ lang, isMobile, ctx, filters, activeOnly, renderUpdate
           : tab === 'nay'
             ? (<>
               <NayList
-                lang={lang} isMobile={isMobile} sections={sections} windows={dock.windows}
+                lang={lang} isMobile={isMobile} sections={sections} windows={dock.windows} fixedId={fixedId}
                 starting={starting} notice={notice} unsupported={unsupported}
                 onStart={() => { void startNay() }} onOpen={open} onEnd={endSession}
                 onAct={act} onGoTo={goToSession} onNotice={setNotice} rowsById={rowIndex}
@@ -687,8 +688,8 @@ export function NayDock({ lang, isMobile, ctx, filters, activeOnly, renderUpdate
     </div>
   )
 
-  const visibleWindows = isMobile ? [] : dock.windows.filter(w => !w.minimized)
-  const minimized = isMobile ? [] : dock.windows.filter(w => w.minimized)
+  const visibleWindows = isMobile ? [] : shown.windows.filter(w => !w.minimized)
+  const minimized = isMobile ? [] : shown.windows.filter(w => w.minimized)
 
   return (
     <>
@@ -816,11 +817,13 @@ function EndConfirm({ pt, isMobile, onYes, onNo }: { pt: boolean; isMobile: bool
   )
 }
 
-function NayList({ lang, isMobile, sections, windows, starting, notice, unsupported, onStart, onOpen, onEnd, onAct, onGoTo, onNotice, rowsById, launchLine, pickerOpen, onTogglePicker, picker }: {
+function NayList({ lang, isMobile, sections, windows, fixedId, starting, notice, unsupported, onStart, onOpen, onEnd, onAct, onGoTo, onNotice, rowsById, launchLine, pickerOpen, onTogglePicker, picker }: {
   lang: Lang
   isMobile: boolean
   sections: Record<NaySectionId, ControlSession[]>
   windows: readonly NayWindow[]
+  /** The one fixed conversation (`/nay`), marked in the list. */
+  fixedId?: string | undefined
   starting: boolean
   notice: string | null
   unsupported: boolean
@@ -953,6 +956,12 @@ function NayList({ lang, isMobile, sections, windows, starting, notice, unsuppor
                     }}>
                     <SessionFacts session={s} lang={pt ? 'pt' : 'en'} withEffort
                       {...(card.stateTextColor ? { metaColor: card.stateTextColor } : {})} />
+                    {s.id === fixedId && (
+                      <span title={pt ? 'A conversa fixa: abre na própria página' : 'The fixed conversation: opens on its own page'}
+                        style={{ display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0, fontSize: 10.5, fontWeight: 700, color: ORANGE }}>
+                        <Pin size={11} />{pt ? 'Fixa' : 'Fixed'}
+                      </span>
+                    )}
                     {inWindow && (
                       <span title={pt ? 'Aberta numa janela' : 'Open in a window'}
                         style={{ display: 'flex', alignItems: 'center', gap: 3, flexShrink: 0, fontSize: 10.5, color: ORANGE }}>
