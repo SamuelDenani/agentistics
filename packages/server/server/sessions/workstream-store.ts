@@ -5,12 +5,12 @@
  * `currentLeaderId`, so a session that was reopened or handed off is found under its current row even
  * when nothing rewrote the record. See docs/workstreams.md.
  */
-import { readFile } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import {
-  WORKSTREAMS_VERSION, addLeader, emptyWorkstreamsDoc, parseWorkstreamsDoc, resolveWorkstream, setCoordinator, swapSession,
-  type SessionRole, type Workstream, type WorkstreamError, type WorkstreamMember, type WorkstreamResult, type WorkstreamsDoc,
+  WORKSTREAMS_VERSION, addLeader, emptyWorkstreamsDoc, parseWorkstreamsDoc, resolveFlowPolicy, resolveWorkstream, setCoordinator, swapSession,
+  type FlowSpecialists, type SessionRole, type Workstream, type WorkstreamError, type WorkstreamMember, type WorkstreamResult, type WorkstreamsDoc,
 } from '@agentistics/core'
 import { AGENTISTICS_DATA_DIR } from '../config'
 import { hostWhich } from '../host-which'
@@ -19,7 +19,6 @@ import { durableWrite, renameSynced } from '../durable-file'
 import { pidAlive, withFileLock } from './file-lock'
 import { readRegistry } from './registry'
 import { liveIdsOf } from './spawn-filing-io'
-import { asksForAipe } from './specialists'
 import { currentLeaderId, type TeamRow } from './team-links'
 
 export const WORKSTREAMS_FILE = 'workstreams.json'
@@ -264,10 +263,24 @@ export function workstreamLeaders(
   return [...out.values()]
 }
 
-/** Whether this workstream's leaders are told about AIPE. Preferences that cannot be read leave its own policy. */
-export async function workstreamAsksForAipe(w: Workstream): Promise<boolean> {
+/**
+ * Which specialists this workstream's leaders were asked for: the resolved flow policy, so the workstream's own
+ * `specialists`, else the person's global one. Preferences that cannot be read leave its own.
+ */
+export async function askedSpecialists(w: Pick<Workstream, 'policy'>): Promise<FlowSpecialists> {
   const global = await import('../preferences').then(p => p.readPreferences()).then(p => p.flowPolicy, () => undefined)
-  return asksForAipe(global, w.policy)
+  return resolveFlowPolicy(global, w.policy).policy.specialists
+}
+
+export const LOOPWRIGHT_WORKER_FILE = '.loopwright/loop/commands/worker.mjs'
+
+/** Whether the checkout holding `cwd` (a linked worktree has its own) has Loopwright's worker mode. Only looks. */
+export async function hasLoopwrightWorkers(cwd: string): Promise<boolean> {
+  const there = (path: string) => access(path).then(() => true, () => false)
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    if (await there(join(dir, '.git'))) return there(join(dir, LOOPWRIGHT_WORKER_FILE))
+    if (dirname(dir) === dir) return false
+  }
 }
 
 /**
@@ -276,7 +289,7 @@ export async function workstreamAsksForAipe(w: Workstream): Promise<boolean> {
  */
 export async function workstreamBriefing(
   role: SessionRole | undefined,
-  of: { workstream?: Workstream | undefined; predecessorId?: string | undefined },
+  of: { workstream?: Workstream | undefined; predecessorId?: string | undefined; cwd: string },
   backend: Backend,
   dataDir?: string,
 ): Promise<Pick<ContextInput, 'workstream' | 'coordinator' | 'specialists'>> {
@@ -287,11 +300,13 @@ export async function workstreamBriefing(
     const find = role === 'coordinator' ? coordinatedBy : ledBy
     const w = of.workstream ?? (of.predecessorId ? find(doc, rows, of.predecessorId) : undefined)
     if (!w) return {}
-    const wanted = role === 'leader' && await workstreamAsksForAipe(w)
-    // Looked for on this process's PATH, the one its panes get.
-    const found = wanted && !!hostWhich('aipe', { negativeTtlMs: 30_000 })
-    if (wanted && !found) console.error('specialists: unavailable (`aipe` is not on PATH)')
-    const specialists = found ? { specialists: 'aipe' as const } : {}
+    const wanted = role === 'leader' ? await askedSpecialists(w) : 'none'
+    // `aipe` is looked for on this process's PATH, the one its panes get.
+    const missing = wanted === 'aipe' && !hostWhich('aipe', { negativeTtlMs: 30_000 }) ? '`aipe` is not on PATH'
+      : wanted === 'loopwright' && !await hasLoopwrightWorkers(of.cwd) ? `the repository of ${of.cwd} has no ${LOOPWRIGHT_WORKER_FILE}`
+      : undefined
+    if (missing) console.error(`specialists: unavailable (${missing})`)
+    const specialists = wanted !== 'none' && !missing ? { specialists: wanted } : {}
     const live = await liveIdsOf(backend)
     if (role === 'coordinator') {
       const leaders = workstreamLeaders(w, rows, live).filter(l => !l.ended)

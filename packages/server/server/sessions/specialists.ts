@@ -1,14 +1,12 @@
 /**
- * specialists.ts: AIPE agents as a leader's ordinary workers (docs/workstreams.md). The leader drives the
- * `aipe` CLI itself and its agents arrive through `agentop session batch`: nothing here runs AIPE or reads
+ * specialists.ts: AIPE or Loopwright agents as a leader's ordinary workers (docs/workstreams.md). The leader
+ * drives either tool itself and its agents arrive through `agentop session`: nothing here runs one or reads
  * its files.
  */
 
-import { resolveFlowPolicy } from '@agentistics/core'
-
-/** The resolved flow policy answers: the workstream's own `specialists`, else the person's global one. */
-export function asksForAipe(global: unknown, workstream: unknown): boolean {
-  return resolveFlowPolicy(global, workstream).policy.specialists === 'aipe'
+/** Loopwright (v0.6.0, `sessionArgs`) opens every worker with exactly this prompt. */
+export function isLoopwrightWorkerPrompt(prompt: string | undefined): boolean {
+  return /^Read \.loopwright\/run\/[^/\s]+\/prompt\.md and carry it out\.$/.test(prompt ?? '')
 }
 
 /** The specialist tool that filed a task, read off its title: `aipe session dispatch` files under `aipe/<journey>`. */
