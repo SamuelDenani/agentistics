@@ -17,13 +17,19 @@ import { newThreadId, noticeInstruction, resolveSessionForGroup,type NoticeThrea
 import type { FleetRowForGroups } from './session-groups-web'
 import { noteMessageTo } from './last-message'
 import { intermediateNote, judgeHandback, type HandbackVerdict } from './handback-intent'
+import {
+  defaultRequestDeps, dropRequest, prepareRequest, requestBody, saveRequest, REQUEST_MESSAGES, type RequestDeps,
+} from './workstream-requests'
 
 /**
  * `notice` is informational (a leader handover, an id/role change, an FYI): it is typed in with a header saying no reply is
  * needed, mirrored on the sender's task as a PLAIN comment at most, and never moves a subtask, never counts as delivered work
  * and never feeds the handback flow (owner, 27/11: a handover sent as `handback` read "Tarefa entregue" and cost a turn).
+ *
+ * `request` relays the person's own words down a workstream: the sender states a reference, never the text
+ * (`workstream-requests.ts`).
  */
-export const MESSAGE_KINDS = ['handback', 'block', 'question', 'notice'] as const
+export const MESSAGE_KINDS = ['handback', 'block', 'question', 'notice', 'request'] as const
 export type MessageKind = (typeof MESSAGE_KINDS)[number]
 export const isMessageKind = (v: unknown): v is MessageKind => (MESSAGE_KINDS as readonly string[]).includes(v as string)
 
@@ -59,7 +65,12 @@ export interface MessageRequest {
   /** The target: managed id, conversation id, exact title or unique id prefix. */
   to: string
   kind: string
+  /** Empty for kind=request: the words are the person's and come from `ref`. */
   body: string
+  /** Only with kind=request: the reference of a message the person wrote. */
+  ref?: string
+  /** Only with kind=request: the sender's own words, delivered under their own label. */
+  note?: string
   /**
    * Only with kind=handback: "I stopped on purpose, waiting for <this>" (an intermediate handback, not a final one).
    * Carried in the `session.handback` event so the engine does NOT close the worker between phases.
@@ -112,6 +123,8 @@ export interface MessageDeps {
   startedBy?: (senderId: string, target: FleetRowForGroups) => Promise<boolean>
   /** Hold a notice for the target's next prompt. Absent = nothing is queued. */
   queueNotice?: (target: FleetRowForGroups, notice: { header: string; body: string }) => Promise<void>
+  /** kind=request. Absent = every request is refused. */
+  requests?: RequestDeps
   now: () => number
 }
 
@@ -148,13 +161,16 @@ export function handbackFlowEvent(senderId: string, to: string, at: number, file
 }
 
 export type MessageReply =
-  | { ok: true; to: string; kind: MessageKind; delivered: boolean; /** kind=notice held for the idle target's next prompt. */ queued?: true; message: string; mirrored: boolean;/** kind=notice: the thread opened for it on the sender's task. */ threadId?: string;/** FLUXO.AVISOS 8: read as one slice of a longer piece. */ intermediate?: boolean; /** S2a: the move to review was REFUSED (handback held): its code and what is missing. */ held?: { code: string; missing: string[] } }
+  | { ok: true; to: string; kind: MessageKind; delivered: boolean; /** kind=notice held for the idle target's next prompt. */ queued?: true; message: string; mirrored: boolean;/** kind=notice: the thread opened for it on the sender's task. */ threadId?: string;/** FLUXO.AVISOS 8: read as one slice of a longer piece. */ intermediate?: boolean; /** S2a: the move to review was REFUSED (handback held): its code and what is missing. */ held?: { code: string; missing: string[] };/** kind=request: the id the target hands back with. */ requestId?: string }
   | { ok: false; code: string; message: string; matches?: string[] }
 
 const MESSAGES: Record<string, string> = {
   unverified_sender: 'Only a session started by agentistics can send messages (its identity could not be verified).',
   missing_argument: '`to`, `kind` and a non-empty `body` are required.',
-  bad_kind: 'kind must be handback, block, question or notice.',
+  bad_kind: 'kind must be handback, block, question, notice or request.',
+  request_has_body: 'kind=request takes no `body`: the words come from `ref`. Put your own in `note`.',
+  ref_without_request: '`ref` and `note` go with kind=request only.',
+  ...REQUEST_MESSAGES,
   bad_awaiting: '`awaiting` is only valid with kind=handback, and must be one line of at most 200 characters.',
   no_such_session: 'No session on this machine matches that reference.',
   ambiguous_session: 'More than one session matches that reference; use its id.',
@@ -195,10 +211,16 @@ export async function sendSessionMessage(
 ): Promise<MessageReply> {
   if (!senderId) return fail('unverified_sender')
   const to = req.to?.trim() ?? ''
-  const body = req.body?.trim() ?? ''
-  if (!to || !body) return fail('missing_argument')
+  let body = req.body?.trim() ?? ''
+  const ref = typeof req.ref === 'string' ? req.ref.trim() : ''
+  const note = typeof req.note === 'string' ? req.note.trim() : ''
+  if (!to || (!body && req.kind !== 'request')) return fail('missing_argument')
   if (!isMessageKind(req.kind)) return fail('bad_kind')
   const kind = req.kind
+  if (kind === 'request') {
+    if (!ref) return fail('ref_required')
+    if (body) return fail('request_has_body')
+  } else if (ref || note) return fail('ref_without_request')
   const awaiting = typeof req.awaiting === 'string' ? req.awaiting.trim() : ''
   if (req.awaiting !== undefined && req.awaiting !== null && (typeof req.awaiting !== 'string' || (awaiting && (kind !== 'handback' || /[\r\n]/.test(awaiting) || [...awaiting].length > AWAITING_MAX)))) return fail('bad_awaiting')
 
@@ -213,6 +235,17 @@ export async function sendSessionMessage(
   const t = deps.now()
   const prev = lastSent.get(pair)
   if (prev !== undefined && t - prev < MESSAGE_MIN_GAP_MS) return fail('rate_limited')
+
+  // Checked and written down BEFORE anything is typed: a target must never hold a request the file lacks.
+  let requestId: string | undefined
+  if (kind === 'request') {
+    if (!deps.requests) return fail('requests_unavailable')
+    const prepared = await prepareRequest(senderId, target.id, ref, note, deps.requests)
+    if (!prepared.ok) return fail(prepared.code)
+    if (!await saveRequest(prepared.request, deps.requests.dataDir)) return fail('requests_unavailable')
+    requestId = prepared.request.id
+    body = requestBody(prepared.request)
+  }
 
   const filed = await deps.senderTask(senderId).catch((): SenderTask => ({}))
   let mirrored = false
@@ -230,6 +263,8 @@ export async function sendSessionMessage(
     const typed = kind === 'notice' ? `${body}\n${noticeInstruction(planned)}` : body
     const sent = await deps.prompt(target.id, `${messageHeader(senderId, kind)}\n${typed}`, { from: senderId, kind })
     if (!sent.ok) {
+      // Unconfirmed may have arrived, so that record stays: the target can relay it and hand it back.
+      if (requestId && sent.failure !== 'unconfirmed') await dropRequest(requestId, deps.requests!.dataDir)
       // Three different facts, three different answers: a dialog is open (nothing was typed — retry
       // after it is answered), the pane is gone (a real end), or the keys went in and the submit could
       // not be confirmed (the message may have arrived; the sender must look before it resends).
@@ -283,17 +318,19 @@ export async function sendSessionMessage(
   // The engine reads `awaiting` as "do not close this worker between phases": an inferred slice is sent the same way.
   const eventAwaiting = awaiting || (verdict.source === 'inferred' ? `progress: ${verdict.marker}`.slice(0, AWAITING_MAX) : '')
   if (kind === 'handback' && deps.handbackEvent) void deps.handbackEvent(handbackFlowEvent(senderId, target.id, t, filed, { text: body.slice(0, HANDBACK_TEXT_MAX), ...(eventAwaiting ? { awaiting: eventAwaiting } : {}) })).catch(() => {})
-  const note = verdict.source === 'inferred' && verdict.marker ? ` ${intermediateNote(verdict.marker)}` : ''
+  const sliceNote = verdict.source === 'inferred' && verdict.marker ? ` ${intermediateNote(verdict.marker)}` : ''
   const heldNote = held ? ` Handback held: the piece stays where it was — ${held.held}` : ''
   const outcome = queued
     ? { delivered: false, queued: true as const, message: 'Queued: the target is idle, so no turn was opened; it reads this in front of its next prompt, grouped with the other notices (at most 5 per sender are kept).' }
-    : { delivered: true, message: `${sentMessage ?? 'Delivered.'}${note}${heldNote}` }
-  return { ok: true, to: target.id, kind, ...outcome, mirrored,...(noticeThread ? { threadId: noticeThread.threadId } : {}), ...(verdict.intermediate ? { intermediate: true } : {}), ...(held ? { held: { code: held.code, missing: held.missing } } : {}) }
+    : { delivered: true, message: `${sentMessage ?? 'Delivered.'}${sliceNote}${heldNote}` }
+  return { ok: true, to: target.id, kind, ...outcome, mirrored,...(noticeThread ? { threadId: noticeThread.threadId } : {}), ...(verdict.intermediate ? { intermediate: true } : {}), ...(held ? { held: { code: held.code, missing: held.missing } } : {}), ...(requestId ? { requestId } : {}) }
 }
 
 export function messageStatus(out: MessageReply): number {
   if (out.ok) return 200
-  if (out.code === 'unverified_sender') return 403
+  if (out.code === 'unverified_sender' || out.code === 'wrong_direction' || out.code === 'not_from_person') return 403
+  if (out.code === 'requests_unavailable') return 503
+  if (out.code === 'conversation_unreadable') return 409
   if (out.code === 'no_such_session') return 404
   if (out.code === 'ambiguous_session') return 409
   if (out.code === 'rate_limited') return 429
@@ -306,6 +343,7 @@ export function messageStatus(out: MessageReply): number {
 /** The real dependencies: the fleet, the composer's prompt action, the registry and the board. */
 export async function defaultMessageDeps(): Promise<MessageDeps> {
   return {
+    requests: await defaultRequestDeps(),
     rows: async () => (await (await import('./fleet-web')).readFleet('en')).rows,
     resolveTarget: async reference => {
       const { readRegistry } = await import('./registry')

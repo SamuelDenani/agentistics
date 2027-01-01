@@ -176,6 +176,7 @@ const PREFIXES: ReadonlyArray<readonly [string, keyof Capabilities]> = [
   // Per-session notification switch: resolves a ref against THIS machine's fleet, same as above.
   ['/api/session-notify', 'localShell'],
   ['/api/session-message', 'localShell'],
+  ['/api/person-messages', 'localShell'],
   ['/api/session-roles', 'localShell'],
   // Workstreams name sessions of this machine and carry the instructions a coordinator is started with.
   ['/api/workstreams', 'localShell'],

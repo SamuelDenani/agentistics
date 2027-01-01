@@ -626,6 +626,8 @@ const ALWAYS: string[] = [
   '.agentistics/event-subscriptions.json',
   // The workstreams: names, subjects and instructions a person wrote. Nothing regenerates them.
   '.agentistics/workstreams.json',
+  // What the person asked for, as one session relayed it to another. Their words.
+  '.agentistics/workstream-requests.json',
   // Mobile device endpoints and public subscription keys are user configuration needed to restore push
   // delivery. The VAPID private signing key is separate and excluded above as sealed credential material.
   '.agentistics/mobile-push-subscriptions.json',

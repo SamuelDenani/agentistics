@@ -29,57 +29,81 @@ export function newWorkstreamId(): string {
 }
 
 /** `null` = the file is there and cannot be parsed. A missing file is an empty document. */
-async function load(file: string): Promise<WorkstreamsDoc | null> {
+async function load<D>(spec: DocFile<D>): Promise<D | null> {
   let text: string
   try {
-    text = await readFile(file, 'utf-8')
+    text = await readFile(spec.file, 'utf-8')
   } catch (err) {
     // Any other I/O error says nothing about the bytes: throw, never move a file that may be good.
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return emptyWorkstreamsDoc()
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return spec.empty()
     throw err
   }
-  return parseWorkstreamsDoc(text)
+  return spec.parse(text)
 }
+
+/** One versioned JSON document under these store rules (this file's, and `workstream-request-store.ts`'s). */
+export interface DocFile<D> {
+  file: string
+  parse: (text: string) => D | null
+  empty: () => D
+  /** A stored version above this was written by a newer build: read it, never write it. */
+  version: number
+}
+
+export type DocStoreError = 'busy' | 'read_only' | 'unreadable'
+
+export async function readDocFile<D>(spec: DocFile<D>): Promise<{ doc: D; unreadable: boolean }> {
+  const doc = await load(spec)
+  return { doc: doc ?? spec.empty(), unreadable: doc === null }
+}
+
+/** Re-reads the file inside the lock, applies `change` and writes the document it answers with. */
+export async function mutateDocFile<D extends { version: number }, R extends { ok: boolean; doc?: D }>(
+  spec: DocFile<D>,
+  change: (doc: D) => R | Promise<R>,
+): Promise<(R | { ok: false; error: DocStoreError }) & { quarantined?: string }> {
+  return withFileLock<(R | { ok: false; error: DocStoreError }) & { quarantined?: string }>(spec.file, async held => {
+    if (held.contended) return { ok: false, error: 'busy' }
+    let doc = await load(spec)
+    let quarantined: string | undefined
+    if (!doc) {
+      quarantined = `${spec.file}.corrupt-${Date.now()}`
+      try {
+        await renameSynced(spec.file, quarantined)
+      } catch (err) {
+        console.error('[store] unreadable file at', spec.file, 'could not be moved aside, write refused:', String(err))
+        return { ok: false, error: 'unreadable' }
+      }
+      console.error('[store] unreadable file moved aside, its bytes are at', quarantined)
+      doc = spec.empty()
+    }
+    if (doc.version > spec.version) return { ok: false, error: 'read_only' }
+    const result = await change(doc)
+    if (result.ok && result.doc && result.doc !== doc) await durableWrite(spec.file, `${JSON.stringify(result.doc, null, 2)}\n`, 0o600)
+    return { ...result, quarantined }
+  })
+}
+
+const workstreamsFile = (dataDir: string): DocFile<WorkstreamsDoc> =>
+  ({ file: join(dataDir, WORKSTREAMS_FILE), parse: parseWorkstreamsDoc, empty: emptyWorkstreamsDoc, version: WORKSTREAMS_VERSION })
 
 /** Never writes: an unreadable file is reported here and set aside by the next mutation, under the lock. */
 export async function readWorkstreams(dataDir = AGENTISTICS_DATA_DIR): Promise<{ doc: WorkstreamsDoc; unreadable: boolean }> {
-  const doc = await load(join(dataDir, WORKSTREAMS_FILE))
-  return { doc: doc ?? emptyWorkstreamsDoc(), unreadable: doc === null }
+  return readDocFile(workstreamsFile(dataDir))
 }
 
 export type WorkstreamMutation =
-  & (WorkstreamResult | { ok: false; error: 'busy' | 'read_only' | 'unreadable' })
+  & (WorkstreamResult | { ok: false; error: DocStoreError })
   /** Where an unreadable file was moved to by this call. */
   & { quarantined?: string }
 
 type Change = WorkstreamResult | { ok: false; error: WorkstreamError }
 
-/** Re-reads the file inside the lock, applies `change` and writes the document it answers with. */
 export async function mutateWorkstreams(
   change: (doc: WorkstreamsDoc) => Change | Promise<Change>,
   dataDir = AGENTISTICS_DATA_DIR,
 ): Promise<WorkstreamMutation> {
-  const file = join(dataDir, WORKSTREAMS_FILE)
-  return withFileLock<WorkstreamMutation>(file, async held => {
-    if (held.contended) return { ok: false, error: 'busy' }
-    let doc = await load(file)
-    let quarantined: string | undefined
-    if (!doc) {
-      quarantined = `${file}.corrupt-${Date.now()}`
-      try {
-        await renameSynced(file, quarantined)
-      } catch (err) {
-        console.error('[workstreams] unreadable file at', file, 'could not be moved aside, write refused:', String(err))
-        return { ok: false, error: 'unreadable' }
-      }
-      console.error('[workstreams] unreadable file moved aside, its bytes are at', quarantined)
-      doc = emptyWorkstreamsDoc()
-    }
-    if (doc.version > WORKSTREAMS_VERSION) return { ok: false, error: 'read_only' }
-    const result = await change(doc)
-    if (result.ok && result.doc !== doc) await durableWrite(file, `${JSON.stringify(result.doc, null, 2)}\n`, 0o600)
-    return { ...result, quarantined }
-  })
+  return mutateDocFile<WorkstreamsDoc, Change>(workstreamsFile(dataDir), change) as Promise<WorkstreamMutation>
 }
 
 type Backend = Parameters<typeof liveIdsOf>[0]

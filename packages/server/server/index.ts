@@ -2248,7 +2248,7 @@ async function handleRequestInner(req: Request, server: Server<WSData>): Promise
     // SESSION → SESSION MESSAGES — `agentistics_session_message` (`sessions/session-message.ts`). The sender
     // must PROVE it is a session (the MCP sends id + HMAC, `session-proof.ts`); unverified is refused.
     if (url.pathname === '/api/session-message' && req.method === 'POST') {
-      const body = await req.json().catch(() => ({})) as { to?: unknown; kind?: unknown; body?: unknown; awaiting?: unknown; session?: { id?: unknown; token?: unknown } }
+      const body = await req.json().catch(() => ({})) as { to?: unknown; kind?: unknown; body?: unknown; awaiting?: unknown; ref?: unknown; note?: unknown; session?: { id?: unknown; token?: unknown } }
       const { verifySessionIdentity } = await import('./sessions/session-identity')
       const sender = body.session ? await verifySessionIdentity(body.session.id, body.session.token) : null
       const { sendSessionMessage, defaultMessageDeps, answerWithinDeadline, SESSION_MESSAGE_DEADLINE_MS } = await import('./sessions/session-message')
@@ -2257,9 +2257,22 @@ async function handleRequestInner(req: Request, server: Server<WSData>): Promise
       const answer = await answerWithinDeadline(async () => sendSessionMessage(sender, {
         to: String(body.to ?? ''), kind: String(body.kind ?? ''), body: String(body.body ?? ''),
         ...(body.awaiting !== undefined && body.awaiting !== null ? { awaiting: body.awaiting as string } : {}),
+        ...(typeof body.ref === 'string' ? { ref: body.ref } : {}),
+        ...(typeof body.note === 'string' ? { note: body.note } : {}),
       }, await defaultMessageDeps()))
       if (answer.status === 504) console.warn(`[sessions] session message to ${String(body.to ?? '')} did not finish in ${SESSION_MESSAGE_DEADLINE_MS} ms`)
       return json(answer.body, answer.status)
+    }
+    // The person's latest messages to the CALLING session's seat, with the references
+    // `kind=request` takes. The body names no session but the caller's proof, so there is no other to read.
+    if (url.pathname === '/api/person-messages' && req.method === 'POST') {
+      const body = await req.json().catch(() => ({})) as { session?: { id?: unknown; token?: unknown } }
+      const { verifySessionIdentity } = await import('./sessions/session-identity')
+      const sender = body.session ? await verifySessionIdentity(body.session.id, body.session.token) : null
+      if (!sender) return json({ ok: false, code: 'unverified_sender', message: 'Only a session started by agentistics can list its messages.' }, 403)
+      const { listPersonMessages, defaultRequestDeps } = await import('./sessions/workstream-requests')
+      const out = await listPersonMessages(sender, await defaultRequestDeps())
+      return json(out, out.ok ? 200 : 409)
     }
     // CHAT.IMAGEM-MCP — `agentistics_chat_image`: a VERIFIED session shows an image from outside its workspace in
     // its own chat. Reads the file, refuses non-images / protected places / oversize, and hands the bytes to the ONE
