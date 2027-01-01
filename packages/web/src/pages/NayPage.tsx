@@ -62,42 +62,41 @@ export default function NayPage() {
   )
   const quota = pt ? 'Iniciar uma sessão consome a cota do assistente.' : 'Starting a session uses your assistant quota.'
 
-  let body: ReactNode
-  if (!available) {
-    body = state(pt
+  // Early returns, not an else-if chain: the quality gate counts each `else if` as one more level.
+  const content = (): ReactNode => {
+    if (!available) return state(pt
       ? 'A Nay não está disponível aqui: o chat está desligado ou este servidor não pode rodar sessões. Veja Configurações → Chat.'
       : 'Nay is not available here: the chat is turned off or this server cannot run sessions. See Settings → Chat.')
-  } else if (busy) {
-    body = state(pt ? 'Abrindo a conversa…' : 'Opening the conversation…', undefined, true)
-  } else if (view.state === 'loading' || loading) {
-    body = state(pt ? 'Carregando a conversa…' : 'Loading the conversation…', undefined, true)
-  } else if (view.state === 'error') {
-    body = state(view.message ?? (pt ? 'Não foi possível carregar a conversa.' : 'Could not load the conversation.'),
+    if (busy) return state(pt ? 'Abrindo a conversa…' : 'Opening the conversation…', undefined, true)
+    if (view.state === 'loading' || loading) return state(pt ? 'Carregando a conversa…' : 'Loading the conversation…', undefined, true)
+    if (view.state === 'error') return state(view.message ?? (pt ? 'Não foi possível carregar a conversa.' : 'Could not load the conversation.'),
       view.unreadable
         ? <>
             <p style={{ margin: 0, maxWidth: 420, fontSize: 12.5 }}>{pt ? `O arquivo é guardado à parte, não apagado. ${quota}` : `The file is set aside, not deleted. ${quota}`}</p>
             {button(pt ? 'Iniciar conversa' : 'Start conversation', () => { void openChat() }, true)}
           </>
         : button(pt ? 'Tentar de novo' : 'Try again', () => { void loadNayFixed(lang) }))
-  } else if (!id) {
-    body = state(pt ? `A conversa fixa ainda não foi iniciada. ${quota}` : `The fixed conversation has not been started yet. ${quota}`,
+
+    if (!id) return state(pt ? `A conversa fixa ainda não foi iniciada. ${quota}` : `The fixed conversation has not been started yet. ${quota}`,
       button(pt ? 'Iniciar conversa' : 'Start conversation', () => { void openChat() }, true))
-  } else if (row && running) {
-    const full = rowIndex.get(row.id)
-    body = (
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        <SessionChat
-          key={row.id}
-          session={row} {...(full ? { row: full } : {})} lang={lang} act={act}
-          metrics={composerMetrics(row, ctx)}
-          onReopened={() => { void loadNayFixed(lang) }}
-        />
-      </div>
-    )
-  } else if (arriving) {
-    body = state(pt ? 'Iniciando a sessão…' : 'Starting the session…', undefined, true)
-  } else {
-    body = state(
+
+    if (row && running) {
+      const full = rowIndex.get(row.id)
+      return (
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          <SessionChat
+            key={row.id}
+            session={row} {...(full ? { row: full } : {})} lang={lang} act={act}
+            metrics={composerMetrics(row, ctx)}
+            onReopened={() => { void loadNayFixed(lang) }}
+          />
+        </div>
+      )
+    }
+
+    if (arriving) return state(pt ? 'Iniciando a sessão…' : 'Starting the session…', undefined, true)
+
+    return state(
       pt ? `A sessão desta conversa não está rodando. Ela é reaberta se for possível; senão, uma nova começa. ${quota}`
         : `This conversation's session is not running. It is reopened if it can be; otherwise a new one starts. ${quota}`,
       button(pt ? 'Abrir conversa' : 'Open conversation', () => { void openChat() }, true))
@@ -112,7 +111,7 @@ export default function NayPage() {
       <PageHeader lang={lang} areaId="sessions" pageId="nay" isMobile={isMobile}
         actions={canStartOver ? [{ label: pt ? 'Começar de novo' : 'Start over', onClick: () => setConfirming(true) }] : []} />
       {notice && <p role="alert" style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--anthropic-orange)' }}>{notice}</p>}
-      {body}
+      {content()}
       <ConfirmModal
         open={confirming}
         title={pt ? 'Começar de novo?' : 'Start over?'}
