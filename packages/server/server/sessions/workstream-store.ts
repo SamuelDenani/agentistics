@@ -240,6 +240,12 @@ export function workstreamLeaders(
   return [...out.values()]
 }
 
+/** Whether this workstream's leaders are told about AIPE. Preferences that cannot be read leave its own policy. */
+export async function workstreamAsksForAipe(w: Workstream): Promise<boolean> {
+  const global = await import('../preferences').then(p => p.readPreferences()).then(p => p.flowPolicy, () => undefined)
+  return asksForAipe(global, w.policy)
+}
+
 /**
  * What a starting coordinator or leader is told about its workstream: the one it is born into, else the
  * one the session it replaces was in. A record that cannot be read costs the lines, never the start.
@@ -257,7 +263,7 @@ export async function workstreamBriefing(
     const find = role === 'coordinator' ? coordinatedBy : ledBy
     const w = of.workstream ?? (of.predecessorId ? find(doc, rows, of.predecessorId) : undefined)
     if (!w) return {}
-    const wanted = role === 'leader' && asksForAipe(w.policy)
+    const wanted = role === 'leader' && await workstreamAsksForAipe(w)
     // Looked for on this process's PATH, the one its panes get.
     const found = wanted && !!hostWhich('aipe', { negativeTtlMs: 30_000 })
     if (wanted && !found) console.error('specialists: unavailable (`aipe` is not on PATH)')

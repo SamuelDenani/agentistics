@@ -4,9 +4,11 @@
  * its files.
  */
 
-/** shortcut: only the workstream's own policy is read; take the resolved flow policy once core has one. */
-export function asksForAipe(policy: Record<string, unknown>): boolean {
-  return policy.specialists === 'aipe'
+import { resolveFlowPolicy } from '@agentistics/core'
+
+/** The resolved flow policy answers: the workstream's own `specialists`, else the person's global one. */
+export function asksForAipe(global: unknown, workstream: unknown): boolean {
+  return resolveFlowPolicy(global, workstream).policy.specialists === 'aipe'
 }
 
 /** The specialist tool that filed a task, read off its title: `aipe session dispatch` files under `aipe/<journey>`. */

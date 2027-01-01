@@ -81,8 +81,8 @@ import { reportFreshSpawn } from './spawn-report'
 import { readHarnessAgents } from './harness-agents-io'
 import { planTakeover, type TakeoverRefusal } from './takeover'
 import { applyRoleTitle, deliverStoredRole, ensureSpawnRole, markRoleDelivered, rekeyStoredRole, requesterRoleFact, spawnRoleOriginFor, storedRoleFor } from './session-roles'
-import { claimCoordinator, recordLeader, spawnWorkstream, workstreamBriefing, workstreamHasCoordinator } from './workstream-store'
-import { asksForAipe, specialistSourceOfTask } from './specialists'
+import { claimCoordinator, recordLeader, spawnWorkstream, workstreamAsksForAipe, workstreamBriefing, workstreamHasCoordinator } from './workstream-store'
+import { specialistSourceOfTask } from './specialists'
 import { ensureClaudeProjectTrusted } from './claude-trust'
 import type { BackendInitialPrompt, BackendSpawn, ManagedSession, SessionBackend, SpawnPlan, SpawnPlanError } from './types'
 import { structuredOnlyNotice } from './spawn-error'
@@ -1090,7 +1090,7 @@ export async function batch(
     const batchRole = g.ok ? g.role : undefined
     const role = batchRole ? await ensureSpawnRole([offeredConversationId, id], batchRole, undefined, await spawnRoleOriginFor(parentSessionId, parentVerified)) : undefined
     // A batch-opened leader gets its workstream lines only where they carry the specialists paragraph.
-    const specialists = workstream && asksForAipe(workstream.policy) ? await workstreamBriefing(role, { workstream }, backend) : {}
+    const specialists = workstream && await workstreamAsksForAipe(workstream) ? await workstreamBriefing(role, { workstream }, backend) : {}
     const ctx = buildSpawnContext({ ...specialists, ...(await resolveContextBrowser(spec.harness)), ...(await resolveContextAway(away)), sessionId: id, cwd, harness: spec.harness, lang, ...(await folderCtxFor(filing.folderId)), ...(await resolveContextParent(parentSessionId)), ...(role ? { role } : await resolveContextRole(id, offeredConversationId)), ...(await resolveContextTask(filing.taskId, filing.subtaskId, cmd.task)) })
     const account = decideSpawnAccount({
       harness: spec.harness, ...(spec.account ? { requested: spec.account } : {}), agentCaller, context: accountContext,
