@@ -949,6 +949,12 @@ or invent them. It proves where the text was, not who pressed the keys:
   its predecessors. The seat is the same one that carries the coordinator and leader roles, so a
   process that can write the registry can move both.
 
+- The fixed Nay conversation is a seat above the coordinators: **whoever can type into it can reach
+  every coordinator** of every workstream that is not archived, and through them their leaders and
+  workers. It may also start a coordinator (a billable session) for an existing workstream. Its briefing
+  asks it to wait for the person's yes and never to open a leader or a worker; the server does not
+  enforce those two. The seat is whatever `nay-fixed.json` records, so a process that can write that file
+  (or the registry) can move it.
 - **A process typing into a terminal cannot be told from the person.** A transcript records a user
   turn and nothing about its origin. Anything able to type into the session's terminal (another
   process of the same user, a `tmux send-keys`, agentistics' own composer and prompt routes, which

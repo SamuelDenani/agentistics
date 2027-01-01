@@ -12,13 +12,18 @@ import type { SessionComposerMetrics } from '../components/sessions/SessionChat'
 import type { AppContext } from './app-context'
 import { sessionPlanFactor } from './costBasis'
 
+/** A request of the fixed conversation that is not closed, as the server has it stored. */
+export interface NayRequest { id: string; workstream?: string; state: 'open' | 'returned'; at: string; text: string }
+
+interface Handoffs { requests?: NayRequest[]; requestsUnreadable?: boolean; handoffBlocked?: 'mcp_off' }
+
 export type NayFixedView =
   | { state: 'loading' }
   | { state: 'error'; message?: string; unreadable?: boolean }
   /** No `id` = no conversation has ever been started. */
-  | { state: 'ready'; id?: string; conversationId?: string }
+  | ({ state: 'ready'; id?: string; conversationId?: string } & Handoffs)
 
-interface Reply { ok?: boolean; message?: string; id?: string; conversationId?: string; error?: string }
+interface Reply extends Handoffs { ok?: boolean; message?: string; id?: string; conversationId?: string; error?: string }
 
 function store<T>(initial: T) {
   let value = initial
@@ -41,7 +46,11 @@ export function resetNayFixed(): void {
   offered.set(true)
 }
 
-const ready = (r: Reply): NayFixedView => ({ state: 'ready', ...(r.id ? { id: r.id } : {}), ...(r.conversationId ? { conversationId: r.conversationId } : {}) })
+const ready = (r: Reply): NayFixedView => ({
+  state: 'ready', ...(r.id ? { id: r.id } : {}), ...(r.conversationId ? { conversationId: r.conversationId } : {}),
+  ...(r.requests ? { requests: r.requests } : {}), ...(r.requestsUnreadable ? { requestsUnreadable: true } : {}),
+  ...(r.handoffBlocked ? { handoffBlocked: r.handoffBlocked } : {}),
+})
 
 export async function loadNayFixed(lang: 'pt' | 'en'): Promise<void> {
   const n = ++asked

@@ -49,7 +49,7 @@ export async function startNaySession(
   deps: NaySpawnDeps,
   req: NayLaunchRequest = {},
   /** PLAN.ACCOUNTS D3: the server's verdict on the request's session proof (`markCallerVerified`). */
-  caller: { callerVerified?: boolean; localShell?: boolean; queue?: false } = {},
+  caller: { callerVerified?: boolean; localShell?: boolean; queue?: false; nayFixed?: true } = {},
 ): Promise<FleetSpawnResponse & { launch?: NayLaunch }> {
   const persona = deps.persona ? await deps.persona() : { responder: 'analytics' as const, cwd: NAY_CHAT_DIR, label: 'Nay', mcpEnabled: true }
   if (persona.responder === 'analytics') await deps.ensureDir()
@@ -61,6 +61,7 @@ export async function startNaySession(
     ...(persona.responder === 'own-agent' ? { mcp: persona.mcpEnabled } : {}),
     ...(caller.callerVerified === true ? { callerVerified: true } : {}),
     ...(caller.queue === false ? { queue: false } : {}),
+    ...(caller.nayFixed ? { nayFixed: true } : {}),
   }, { localShell: caller.localShell })
   if (!out.ok || !out.id) return out
   // Filing is a convenience on top of a session that already exists: a failed write must not turn a

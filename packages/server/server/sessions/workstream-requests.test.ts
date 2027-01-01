@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { composeQueuedBlock, createWorkstream, addLeader, promptOriginOf, setCoordinator, type ChatTurn, type SessionRole } from '@agentistics/core'
+import { archiveWorkstream, composeQueuedBlock, createWorkstream, addLeader, promptOriginOf, setCoordinator, type ChatTurn, type SessionRole } from '@agentistics/core'
 import { isOwnerTurn } from './handoff-relay'
 import { resetLastMessages } from './last-message'
 import { ownerMessageRef, readConversation, referenceableTurns } from './person-messages'
@@ -10,6 +10,9 @@ import { resetMessageRateLimit, sendSessionMessage, messageStatus, type MessageD
 import { listPersonMessages, type RequestDeps, type RequestRow } from './workstream-requests'
 import { readPersonRequests, WORKSTREAM_REQUESTS_FILE } from './workstream-request-store'
 import { mutateWorkstreams } from './workstream-store'
+import { NAY_FIXED_FILE, readNayFixed, takesFixedSeat } from './nay-fixed'
+import { claimKeptResults } from './workstream-results'
+import { workstreamOp } from './workstream-web'
 
 const AT = '2026-12-31T12:00:00.000Z'
 /** Everything a careless relay would change: tabs, trailing blanks, a quote mark, a fake label, a last newline. */
@@ -307,5 +310,96 @@ describe('refusals deliver nothing', () => {
     await writeFile(file, '{ not json')
     expect(await attempt('coord', { to: 'lead', ref: refOf('c-coord', WORDS) })).toEqual(nothing('requests_unavailable'))
     expect(await readFile(file, 'utf-8')).toBe('{ not json')
+  })
+})
+
+describe('the fixed Nay conversation, above the coordinators', () => {
+  const ask = 'Fix the invoice totals.'
+  const ref = refOf('c-nay', ask)
+  const record = (sessionId: string) => writeFile(join(dataDir, NAY_FIXED_FILE), JSON.stringify({ version: 1, sessionId }))
+  const result = (requestId: string) => send('coord', { kind: 'handback', to: 'nay', body: 'Done.', requestId })
+  const handedOff = async (): Promise<string> => {
+    const out = await send('nay', { to: 'coord', ref })
+    if (!out.ok) throw new Error(out.code)
+    return out.requestId!
+  }
+
+  beforeEach(async () => {
+    // Both in Nay's folder: only the recorded one holds the seat.
+    rows.push({ id: 'nay', conversationId: 'c-nay', harness: 'claude', cwd: '/h/nay-chat' }, { id: 'nay-other', conversationId: 'c-nay-other', harness: 'claude', cwd: '/h/nay-chat' })
+    turns['c-nay'] = [user(ask)]
+    turns['c-nay-other'] = [user(ask)]
+    await record('nay')
+  })
+
+  test('the words reach the coordinator whole, and the same ref goes on to a leader', async () => {
+    await handedOff()
+    expect(sent[0]!.to).toBe('coord')
+    expect(sent[0]!.text).toContain(`> ${ask}`)
+    expect((await send('coord', { to: 'lead', ref })).ok).toBe(true)
+    expect(await stored()).toMatchObject([
+      { fromRole: 'general', from: 'nay', to: 'coord', workstreamId: 'w-1', text: ask },
+      { fromRole: 'coordinator', to: 'lead', text: ask },
+    ])
+  })
+
+  test('only the recorded session, and only to a coordinator', async () => {
+    expect(await attempt('nay-other', { to: 'coord', ref: refOf('c-nay-other', ask) })).toEqual(nothing('wrong_direction'))
+    for (const to of ['lead', 'work', 'direct', 'other']) expect(await attempt('nay', { to, ref })).toEqual(nothing('wrong_direction'))
+    await rm(join(dataDir, NAY_FIXED_FILE))
+    expect(await attempt('nay', { to: 'coord', ref })).toEqual(nothing('wrong_direction'))
+  })
+
+  test('an archived workstream receives nothing', async () => {
+    await mutateWorkstreams(doc => archiveWorkstream(doc, 'w-1', AT), dataDir)
+    expect(await attempt('nay', { to: 'coord', ref })).toEqual(nothing('wrong_direction'))
+  })
+
+  test('a persona without the MCP server is refused, saying why', async () => {
+    const out = await sendSessionMessage('nay', { kind: 'request', body: '', to: 'coord', ref }, { ...deps(), requests: { ...requests(), nayWithoutMcp: async () => true } })
+    expect(out).toMatchObject({ ok: false, code: 'nay_without_mcp', message: expect.stringContaining('MCP') })
+    expect(messageStatus(out)).toBe(403)
+    expect(sent).toEqual([])
+  })
+
+  test('the result follows a hand-off of the conversation', async () => {
+    const id = await handedOff()
+    rows = rows.map(r => r.id === 'nay' ? { ...r, endedAt: AT, handoffTo: 'nay2' } : r)
+    rows.push({ id: 'nay2', conversationId: 'c-nay2', harness: 'claude' })
+    expect(await takesFixedSeat(rows, { predecessorId: 'nay' }, dataDir)).toBe(true)
+    expect(await result(id)).toMatchObject({ ok: true, to: 'nay2', delivered: true })
+  })
+
+  test('after starting over, the result goes to the session that holds the seat', async () => {
+    const id = await handedOff()
+    rows = rows.map(r => r.id === 'nay' ? { ...r, endedAt: AT } : r)
+    await record('nay-other')
+    expect(await result(id)).toMatchObject({ ok: true, to: 'nay-other', delivered: true })
+  })
+
+  test('kept while nobody holds the seat, and given to the next session that takes it', async () => {
+    const id = await handedOff()
+    rows = rows.map(r => r.id === 'nay' ? { ...r, endedAt: AT } : r)
+    expect(await result(id)).toMatchObject({ ok: true, kept: true })
+    const nayRequests = async () => (await readNayFixed('en', { dataDir, rows: async () => rows })).requests
+    expect(await nayRequests()).toMatchObject([{ id, workstream: 'relay', state: 'returned', text: ask }])
+    // A successor of the ended session that is not taking the seat gets nothing.
+    expect((await claimKeptResults({ sessionId: 'x', predecessorId: 'nay' }, rows, dataDir)).section).toBeUndefined()
+    const kept = await claimKeptResults({ sessionId: 'nay3', general: true }, rows, dataDir)
+    expect(kept.section).toContain('Done.')
+    await kept.settle(true)
+    expect(await nayRequests()).toBeUndefined()
+  })
+
+  test('a requests file that cannot be read is said, not listed as empty', async () => {
+    await writeFile(join(dataDir, WORKSTREAM_REQUESTS_FILE), '{')
+    expect(await readNayFixed('en', { dataDir, rows: async () => rows })).toMatchObject({ ok: true, requestsUnreadable: true })
+  })
+
+  test('it cannot create, archive or change the policy of a workstream', async () => {
+    const workstreams = { dataDir, rows: async () => rows, live: async () => undefined }
+    for (const req of [{ op: 'create' as const, name: 'x' }, { op: 'archive' as const, ref: 'w-1' }, { op: 'edit' as const, ref: 'w-1', policy: {} }]) {
+      expect(await workstreamOp('nay', req, workstreams)).toMatchObject({ ok: false, code: 'person_only' })
+    }
   })
 })

@@ -64,6 +64,10 @@ export async function validateNayWorkingDir(value: unknown): Promise<string | nu
   }
 }
 
+/** The analytics persona always has the agentistics MCP server; an own agent only when asked for it. */
+export const nayRunsWithoutMcp = (prefs: NayPersonaPreferences): boolean =>
+  prefs.chatResponder === 'own-agent' && prefs.chatMcpEnabled !== true
+
 export async function resolveNayPersona(prefs: NayPersonaPreferences, analyticsCwd: string): Promise<NayPersona> {
   if (prefs.chatResponder !== 'own-agent') {
     return { responder: 'analytics', cwd: analyticsCwd, label: DEFAULT_NAY_LABEL, mcpEnabled: true }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { AUTONOMOUS_ON_RULE, HARNESS_ORDER, LEADER_RULE_ITEMS, missingCoordinatorItems, missingLeaderItems } from '@agentistics/core'
-import {
+import { NAY_FIXED_BRIEFING,
   CONTEXT_CLOSE, CONTEXT_HEADER, CONTEXT_LABEL, CONTEXT_OPEN, CONTEXT_SENT_NOTE, contextBlock, contextText, splitContextBlock, stripContextTurns,
   type ContextInput,
 } from './agentistics-context'
@@ -511,4 +511,12 @@ describe('coordinator briefing', () => {
     expect(t).toContain('Open leaders within these authorisations')
     expect(t).not.toContain('report ONLY')
   })
+})
+
+test('the fixed Nay conversation gets its own briefing instead of a role\'s, and no other session does', () => {
+  const base = { sessionId: 's', cwd: '/h/nay-chat', role: 'leader' as const }
+  const text = contextText({ ...base, nayFixed: true })
+  expect(text).toContain(NAY_FIXED_BRIEFING)
+  expect(text).not.toContain('Becoming leader')
+  expect(contextText(base)).not.toContain('fixed Nay conversation')
 })

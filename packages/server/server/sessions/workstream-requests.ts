@@ -5,6 +5,7 @@
  */
 import type { PromptOrigin, SessionRole, WorkstreamsDoc } from '@agentistics/core'
 import { AGENTISTICS_DATA_DIR } from '../config'
+import { fixedSeat } from './nay-fixed'
 import {
   PERSON_MESSAGES_LIMIT, readConversation, referenceableTurns, type ConversationRead, type PersonMessage,
 } from './person-messages'
@@ -25,6 +26,8 @@ export interface RequestDeps {
   registry: () => Promise<readonly RequestRow[]>
   roleOf: (row: RequestRow) => Promise<SessionRole | undefined>
   read: (row: RequestRow) => Promise<ConversationRead>
+  /** The persona the fixed Nay conversation runs has the agentistics MCP server turned off. */
+  nayWithoutMcp?: () => Promise<boolean>
   now: () => number
 }
 
@@ -33,21 +36,23 @@ export async function defaultRequestDeps(): Promise<RequestDeps> {
     registry: async () => (await import('./registry')).readRegistry(),
     roleOf: async row => (await import('./session-roles')).storedRoleFor([row.conversationId, row.id]),
     read: readConversation,
+    nayWithoutMcp: async () => (await import('./nay-persona')).nayRunsWithoutMcp(await (await import('../preferences')).readPreferences()),
     now: () => Date.now(),
   }
 }
 
 export type RequestRefusal =
   | 'ref_required' | 'wrong_direction' | 'ref_not_found' | 'not_from_person'
-  | 'conversation_unreadable' | 'requests_unavailable'
+  | 'conversation_unreadable' | 'requests_unavailable' | 'nay_without_mcp'
 
 export const REQUEST_MESSAGES: Record<RequestRefusal, string> = {
   ref_required: 'kind=request needs `ref`, the reference of a message the person wrote (agentistics_person_messages).',
-  wrong_direction: 'A request goes from a coordinator to its own leaders, or from a leader to its own workers. Nothing was delivered.',
+  wrong_direction: 'A request goes from the fixed Nay conversation to a coordinator, from a coordinator to its own leaders, or from a leader to its own workers. Nothing was delivered.',
   ref_not_found: 'No message the person wrote to your seat, and no request delivered to you, has that reference. Nothing was delivered.',
   not_from_person: 'That reference names a message the person did not write (a briefing, or another session or agentistics). Nothing was delivered.',
   conversation_unreadable: 'Your conversation cannot be read, so the reference cannot be checked. Nothing was delivered.',
   requests_unavailable: 'The requests file cannot be read or written. Nothing was delivered.',
+  nay_without_mcp: 'The fixed Nay conversation is set to run without the agentistics MCP server (Settings → Chat), so it cannot prove which session it is and cannot hand off. Nothing was delivered.',
 }
 
 /** `id` under its current row, its conversation included: a reopen or a hand-off is the same seat. */
@@ -61,11 +66,20 @@ export function sameSeat(rows: readonly RequestRow[], a: string, b: string): boo
   return currentLeaderId(rows, a) === currentLeaderId(rows, b)
 }
 
-/** The seat `senderId` sends from, when `targetId` is directly under it. `null` = not this direction. */
+/**
+ * The seat `senderId` sends from, when `targetId` is directly under it. `null` = not this direction.
+ * `general` is the session holding the fixed Nay conversation, when there is one.
+ */
 export async function requestDirection(
   senderId: string, targetId: string, rows: readonly RequestRow[], doc: WorkstreamsDoc, roleOf: RequestDeps['roleOf'],
+  general?: string,
 ): Promise<{ fromRole: PersonRequest['fromRole']; workstreamId?: string } | null> {
   if (sameSeat(rows, senderId, targetId)) return null
+  // It talks to coordinators only, whatever else that session is.
+  if (general && sameSeat(rows, general, senderId)) {
+    const under = coordinatedBy(doc, rows, targetId)
+    return under && !under.archivedAt ? { fromRole: 'general', workstreamId: under.id } : null
+  }
   const coordinated = coordinatedBy(doc, rows, senderId)
   if (coordinated) {
     return !coordinated.archivedAt && coordinated.leaderSessionIds.some(id => sameSeat(rows, id, targetId))
@@ -128,8 +142,9 @@ export async function prepareRequest(
   const rows = await deps.registry()
   const dataDir = deps.dataDir ?? AGENTISTICS_DATA_DIR
   const workstreams = await readWorkstreams(dataDir)
-  const direction = await requestDirection(senderId, targetId, rows, workstreams.doc, deps.roleOf)
+  const direction = await requestDirection(senderId, targetId, rows, workstreams.doc, deps.roleOf, await fixedSeat(rows, dataDir))
   if (!direction) return { ok: false, code: 'wrong_direction' }
+  if (direction.fromRole === 'general' && await deps.nayWithoutMcp?.()) return { ok: false, code: 'nay_without_mcp' }
 
   const stored = await readPersonRequests(dataDir)
   if (stored.unreadable) return { ok: false, code: 'requests_unavailable' }

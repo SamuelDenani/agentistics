@@ -129,6 +129,23 @@ for (const width of [1440, 390]) {
         expect(posts).toEqual([{ fresh: true, current: 's1' }])
       })
 
+      test('lists the stored requests with workstream and state', async () => {
+        record.body = {
+          ok: true, id: 's1', conversationId: 'c1', handoffBlocked: 'mcp_off',
+          requests: [
+            { id: 'rq-1', workstream: 'Billing', state: 'open', at: '2027-01-01T00:00:00Z', text: 'ship it' },
+            { id: 'rq-2', state: 'returned', at: '2027-01-01T00:00:00Z', text: 'fix it' },
+          ],
+        }
+        await mount(lang, width)
+        await until(() => document.querySelector('[data-nay-requests]'))
+        const list = document.querySelector('[data-nay-requests]')!.textContent!
+        for (const s of lang === 'pt' ? ['Pedidos (2)', 'Aberto', 'Devolvido'] : ['Requests (2)', 'Open', 'Returned']) expect(list).toContain(s)
+        expect(list).toContain('Billing')
+        expect(list).toContain('ship it')
+        expect(text()).toContain(lang === 'pt' ? 'não consegue passar pedidos' : 'cannot hand off requests')
+      })
+
       test('a failed read is an error, never "no conversation"', async () => {
         record = { status: 500, body: { ok: false } }
         await mount(lang, width)

@@ -84,6 +84,7 @@ import { applyRoleTitle, deliverStoredRole, ensureSpawnRole, markRoleDelivered, 
 import { askedSpecialists, claimCoordinator, recordLeader, spawnWorkstream, workstreamBriefing, workstreamHasCoordinator } from './workstream-store'
 import { isLoopwrightWorkerPrompt, specialistSourceOfTask } from './specialists'
 import { ensureClaudeProjectTrusted } from './claude-trust'
+import { takesFixedSeat } from './nay-fixed'
 import type { BackendInitialPrompt, BackendSpawn, ManagedSession, SessionBackend, SpawnPlan, SpawnPlanError } from './types'
 import { structuredOnlyNotice } from './spawn-error'
 import { unattributedContext } from '../delivery/guard'
@@ -618,6 +619,8 @@ async function startSession(
     ...(cmd.handoffFile ? { handoffFile: cmd.handoffFile } : {}),
     ...(cmd.pedido ? { pedidoId: cmd.pedido } : {}),
     ...(callerRole ? { requesterRole: callerRole } : {}),
+    // `callerId` is proven above.
+    ...(callerId && cmd.role === 'coordinator' && await takesFixedSeat(await readRegistry(), { predecessorId: callerId }) ? { requesterFixed: true } : {}),
     ...(workstream ? { workstream: { archived: !!workstream.archivedAt, hasCoordinator: await workstreamHasCoordinator(workstream, backend) } } : {}),
   }
   const gate = await (deps.spawnGate ?? spawnGate)(facts)
@@ -646,10 +649,12 @@ async function startSession(
     ? await import('./handoff-relay-io').then(m => m.captureHandoffRelay(handoffParentRow)).catch(() => undefined)
     : undefined
   // Results nobody held this seat to receive; released with the coordinator claim on any way out.
-  const kept = await (await import('./workstream-results')).keptResultsFor({ sessionId: id, predecessorId: cmd.handoff ? parentSessionIdForPlan : undefined, coordinatorOf: wantedRole === 'coordinator' ? workstream?.id : undefined }, backend)
+  // A hand-off of the fixed Nay conversation is still that conversation: same briefing, same kept results.
+  const nayFixed = !!cmd.handoff && !!parentSessionIdForPlan && await takesFixedSeat(await readRegistry(), { predecessorId: parentSessionIdForPlan })
+  const kept = await (await import('./workstream-results')).keptResultsFor({ sessionId: id, predecessorId: cmd.handoff ? parentSessionIdForPlan : undefined, coordinatorOf: wantedRole === 'coordinator' ? workstream?.id : undefined, general: nayFixed }, backend)
   const releaseClaim = born.release
   born.release = async () => { await kept.settle(false); await releaseClaim?.() }
-  const ctx = buildSpawnContext(await withPassagem(await withCustodyQueue(await withOwnerRequests({ ...(relay ? { handoffRelay: relay.section } : {}), ...(kept.section ? { keptResults: kept.section } : {}), ...(await resolveContextBrowser(cmd.harness)), ...(cmd.handoff ? { handoffTakeover: true } : {}), ...(await resolveContextAway(away)), sessionId: id, cwd, harness: cmd.harness, lang, ...(await folderCtxFor(folderId)), ...(await resolveContextTaskByRef(filing.taskId, filing.subtaskId)), ...(await resolveContextParent(parentSessionId)), ...(role ? { role } : await resolveContextRole(id, offeredConversationId)), ...(await workstreamBriefing(role, { workstream, predecessorId: cmd.handoff ? parentSessionIdForPlan : undefined, cwd }, backend)), ...(isLoopwrightWorkerPrompt(cmd.prompt) ? { loopwrightWorker: true } : {}) })), !!cmd.handoff, cmd.handoffFile ? { handoffFile: cmd.handoffFile } : {}))
+  const ctx = buildSpawnContext(await withPassagem(await withCustodyQueue(await withOwnerRequests({ ...(nayFixed ? { nayFixed } : {}), ...(relay ? { handoffRelay: relay.section } : {}), ...(kept.section ? { keptResults: kept.section } : {}), ...(await resolveContextBrowser(cmd.harness)), ...(cmd.handoff ? { handoffTakeover: true } : {}), ...(await resolveContextAway(away)), sessionId: id, cwd, harness: cmd.harness, lang, ...(await folderCtxFor(folderId)), ...(await resolveContextTaskByRef(filing.taskId, filing.subtaskId)), ...(await resolveContextParent(parentSessionId)), ...(role ? { role } : await resolveContextRole(id, offeredConversationId)), ...(await workstreamBriefing(role, { workstream, predecessorId: cmd.handoff ? parentSessionIdForPlan : undefined, cwd }, backend)), ...(isLoopwrightWorkerPrompt(cmd.prompt) ? { loopwrightWorker: true } : {}) })), !!cmd.handoff, cmd.handoffFile ? { handoffFile: cmd.handoffFile } : {}))
   // PLAN.ACCOUNTS D3 — one decision for every door (`spawn-account.ts`). An agent is asking when
   // this command runs inside a pane that can prove its identity.
   const agentCaller = await callerHoldsIdentity(callerSessionId())

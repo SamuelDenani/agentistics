@@ -2166,6 +2166,8 @@ export async function spawnManaged(req: {
   handoff?: boolean
   /** A hand-off-book passage (server-set): no spawn-time re-root / retire; the book confirm retires. */
   bookPassage?: boolean
+  /** The fixed Nay conversation being started (server-set, `/api/fleet/nay/fixed`). */
+  nayFixed?: boolean
   /** CONTA.TROCA — the row an account/harness switch replaces: the gate judges it as a reopen (same work, same filing). */
   switchFrom?: string
   role?: SessionRole
@@ -2401,12 +2403,16 @@ export async function spawnManaged(req: {
   // The briefing below looks `aipe` up: a server with a bare PATH needs the user's bin directories first.
   adoptUserBinOnPath()
   // Results nobody held this seat to receive. A resume carries no briefing, so it takes none.
+  // The fixed Nay conversation, or the session that takes it over (a reopen included): it gets its own briefing.
+  const nayFixed = req.nayFixed || await (await import('./sessions/nay-fixed'))
+    .takesFixedSeat(await readRegistry().catch(() => []), { predecessorId, resumeId: req.resumeId })
   const kept = await (await import('./sessions/workstream-results')).keptResultsFor(
-    { sessionId: id, predecessorId: req.resumeId ? undefined : predecessorId, coordinatorOf: !req.resumeId && gate.role === 'coordinator' ? coordinates?.id : undefined }, backend)
+    { sessionId: id, predecessorId: req.resumeId ? undefined : predecessorId, coordinatorOf: !req.resumeId && gate.role === 'coordinator' ? coordinates?.id : undefined, general: !req.resumeId && nayFixed }, backend)
   const ctx = buildSpawnContext(await withPassagem(await withCustodyQueue(await withOwnerRequests({
       ...(await workstreams.workstreamBriefing(storedContextRole.role, { workstream, predecessorId, cwd: req.cwd }, backend)),
       ...(relay ? { handoffRelay: relay.section } : {}),
       ...(kept.section ? { keptResults: kept.section } : {}),
+      ...(nayFixed ? { nayFixed } : {}),
       ...(req.handoff ? { handoffTakeover: true } : {}),
       ...(await resolveContextAway(away)),
       ...(await resolveContextBrowser(req.harness)),
@@ -5376,6 +5382,7 @@ export function createControlHost(initialLang: CliLang, altScreen: Suspendable):
         ...(req.parentSessionId && req.parentVerified ? { parentVerified: true } : {}),
         ...(req.handoff ? { handoff: true } : {}),
         ...(req.bookPassage ? { bookPassage: true } : {}),
+        ...(req.nayFixed ? { nayFixed: true } : {}),
         ...(req.switchFrom ? { switchFrom: req.switchFrom } : {}),
         ...(filing.role ? { role: filing.role } : {}),
         ...(req.workstream ? { workstream: req.workstream } : {}),
