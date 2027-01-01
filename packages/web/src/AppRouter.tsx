@@ -8,6 +8,7 @@ import { bootReleased, useBootHold } from './lib/bootSplash'
 import { gated, hostRoutes, hostSettingsRoutes, routerProps } from './components/CloudSlotParts'
 
 const HomePage = lazy(() => import('./pages/HomePage'))
+const NayPage = lazy(() => import('./pages/NayPage'))
 const UsageNowPage = lazy(() => import('./pages/usage/UsageNowPage'))
 const UsagePlanPage = lazy(() => import('./pages/usage/UsagePlanPage'))
 const UsageLimitsPage = lazy(() => import('./pages/usage/UsageLimitsPage'))
@@ -84,6 +85,7 @@ export default function AppRouter() {
           <Route path="leadership" element={<Suspense fallback={<PageFallback />}><LeadersPage /></Suspense>} />
           <Route path="leadership/checkins" element={<Suspense fallback={<PageFallback />}><CheckinsPage /></Suspense>} />
           <Route path="leadership/handoffs" element={<Suspense fallback={<PageFallback />}><HandoffsPage /></Suspense>} />
+          <Route path="nay" element={<Suspense fallback={<PageFallback />}><NayPage /></Suspense>} />
           <Route path="leadership/away" element={<Suspense fallback={<PageFallback />}><AwayPage /></Suspense>} />
           <Route path="leadership/channels" element={<Suspense fallback={<PageFallback />}><ChannelsPage /></Suspense>} />
           <Route path="costs" element={<Suspense fallback={<PageFallback />}><CostsPage /></Suspense>} />

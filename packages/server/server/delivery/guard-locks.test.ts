@@ -140,6 +140,8 @@ describe('the lint: locks are taken only through withGuardLocks', () => {
       'flows/owner-ledger.ts', 'sessions/session-roles.ts', 'sessions/registry.ts',
       // locks workstreams.json only, never a book
       'sessions/workstream-store.ts',
+      // locks nay-fixed.json only, never a book
+      'sessions/nay-fixed.ts',
     ])
     expect(lockers.filter(f => !allowed.has(f))).toEqual([])
   })

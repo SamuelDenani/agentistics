@@ -5,6 +5,7 @@
  * same tree. The sheet starts folded; the aside expands the area holding the current URL. Group
  * headings only expand/collapse; their child pages navigate. A single-page area navigates directly.
  */
+import { useNayPageOffered } from '../../lib/nayFixed'
 import { usageIntentProps } from '../../lib/usageWarmup'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { LucideIcon } from 'lucide-react'
@@ -143,8 +144,11 @@ export function AreaTree({ lang, pathname, collapsed = false, variant = 'aside',
   const [sheetArea, setSheetArea] = useState<AreaId | null>(null)
   const expandedArea = (area: Area) => sheet ? sheetArea === area.id : isAreaOpen(openMap, area.id, current?.area.id === area.id)
   const [query, setQuery] = useState('')
-  const results = searchAreas(query, lang).filter(r => r.area.id !== 'settings' || !visibleSettings || visibleSettings.has(r.page.id))
-  const pagesOf = (area: Area) => area.id === 'settings' && visibleSettings ? area.pages.filter(p => visibleSettings.has(p.id)) : area.pages
+  const nayOffered = useNayPageOffered()
+  const shows = (area: Area, page: { id: string }) =>
+    (page.id !== 'nay' || nayOffered) && (area.id !== 'settings' || !visibleSettings || visibleSettings.has(page.id))
+  const results = searchAreas(query, lang).filter(r => shows(r.area, r.page))
+  const pagesOf = (area: Area) => area.pages.filter(p => shows(area, p))
   useEffect(() => { rememberAreaPath(pathname) }, [pathname])
   // Arriving in an area by ANY route (the rail, the sheet, a link) collapses areas left open from
   // earlier visits, exactly like choosing it in the tree does. Writes only when something changes.

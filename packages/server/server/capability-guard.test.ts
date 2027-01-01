@@ -47,6 +47,8 @@ describe('routeCapability', () => {
     '/api/fleet/tree', '/api/fleet/tree/file', '/api/fleet/file', '/api/fleet/media', '/api/fleet/viewed',
     '/api/fleet/artifacts', '/api/fleet/step', '/api/fleet/skill', '/api/fleet/subagents', '/api/fleet/workflows',
     '/api/fleet/switch-account', '/api/fleet/transcribe', '/api/fleet/conversation', '/api/fleet/prs', '/api/fleet/holds',
+    // The one fixed Nay conversation reopens and ENDS sessions by itself: stricter than `/api/fleet/nay`.
+    '/api/fleet/nay/fixed',
   ]
 
   it('maps each chat operation of the fleet to localChat, and public grants it', () => {
