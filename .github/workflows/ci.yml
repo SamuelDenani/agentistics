@@ -1,11 +1,11 @@
-# Continuous checks on every push and PR. `release.yml` runs tsc + tests too, but only on a
-# tag push — which is far too late to learn that main is broken or that a dependency picked up
-# a known vulnerability.
+# Continuous checks on every PR, and on pushes to main, dev and work, so a PR commit runs once.
+# `release.yml` runs tsc + tests too, but only on a tag push — which is far too late to learn that
+# main is broken or that a dependency picked up a known vulnerability.
 name: CI
 
 on:
   push:
-    branches: ['**']
+    branches: [main, dev, work]
   pull_request:
   # A run on a branch with no PR (the QA of the engine-map bench job). `bench_plan` / `bench_soak_min`
   # only steer that job.
