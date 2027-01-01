@@ -71,7 +71,12 @@ export interface ContextInput {
   workstream?: { name: string; subject: string; instructions: string; leaders: readonly { id: string; title?: string }[] }
   /** The coordinator a leader hands back to. */
   coordinator?: { id: string; workstream: string }
+  /** The leader's workstream asks for AIPE specialists and `aipe` answers here (`specialists.ts`). */
+  specialists?: 'aipe'
 }
+
+/** What a leader of a workstream with AIPE specialists is told, on top of everything a leader is told. */
+export const AIPE_LEADER_LINE = 'Specialists: this workstream opens AIPE agents as your ordinary workers. Prepare the journey with AIPE and send its spec to the coordinator of your workstream (agentistics_session_message, kind: question). Wait for the yes: never approve the spec yourself, and with no coordinator running, wait for one. After the yes, run `aipe journey spec --approve --journey <id>` and comment on your board task: "approved by the workstream\'s coordinator, session <the coordinator\'s session id>, spec v<version>". Never name the person as the approver. Then run `aipe session dispatch --journey <id>` and follow it with `aipe session collect --journey <id>`.'
 
 /** One line, stated once: who wins when two instructions disagree. */
 export const PRECEDENCE_LINE = 'Precedence when instructions disagree: the owner\'s direct word > autonomous-mode authorisations > the brief you were given > CLAUDE.md/AGENTS.md > memory > this generic briefing and skills.'
@@ -246,6 +251,7 @@ export function contextText(i: ContextInput): string {
       `You were started by session ${i.parentId}${i.parentTitle ? ` ("${i.parentTitle}")` : ''}. When you finish, get blocked or need a decision, report to it with agentistics_session_message (kind: handback | block | question) — not to the user — and keep working only on what it asked.`,
     )
   }
+  if (i.specialists === 'aipe' && i.role === 'leader') lines.push(AIPE_LEADER_LINE)
   if (i.handoffTakeover || i.handoffRelay) lines.push(HANDOFF_TAKEOVER_LINE)
   if (i.handoffRelay) lines.push(i.handoffRelay)
   // ORQ.H2 — a system item (never an owner message: NOT_OWNER skips `[from agentistics`), read FIRST by the successor.

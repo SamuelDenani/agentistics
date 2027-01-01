@@ -13,11 +13,13 @@ import {
   type SessionRole, type Workstream, type WorkstreamError, type WorkstreamMember, type WorkstreamResult, type WorkstreamsDoc,
 } from '@agentistics/core'
 import { AGENTISTICS_DATA_DIR } from '../config'
+import { hostWhich } from '../host-which'
 import type { ContextInput } from './agentistics-context'
 import { durableWrite, renameSynced } from '../durable-file'
 import { pidAlive, withFileLock } from './file-lock'
 import { readRegistry } from './registry'
 import { liveIdsOf } from './spawn-filing-io'
+import { asksForAipe } from './specialists'
 import { currentLeaderId, type TeamRow } from './team-links'
 
 export const WORKSTREAMS_FILE = 'workstreams.json'
@@ -247,7 +249,7 @@ export async function workstreamBriefing(
   of: { workstream?: Workstream | undefined; predecessorId?: string | undefined },
   backend: Backend,
   dataDir?: string,
-): Promise<Pick<ContextInput, 'workstream' | 'coordinator'>> {
+): Promise<Pick<ContextInput, 'workstream' | 'coordinator' | 'specialists'>> {
   if (role !== 'coordinator' && role !== 'leader') return {}
   try {
     const rows = await readRegistry()
@@ -255,6 +257,11 @@ export async function workstreamBriefing(
     const find = role === 'coordinator' ? coordinatedBy : ledBy
     const w = of.workstream ?? (of.predecessorId ? find(doc, rows, of.predecessorId) : undefined)
     if (!w) return {}
+    const wanted = role === 'leader' && asksForAipe(w.policy)
+    // Looked for on this process's PATH, the one its panes get.
+    const found = wanted && !!hostWhich('aipe', { negativeTtlMs: 30_000 })
+    if (wanted && !found) console.error('specialists: unavailable (`aipe` is not on PATH)')
+    const specialists = found ? { specialists: 'aipe' as const } : {}
     const live = await liveIdsOf(backend)
     if (role === 'coordinator') {
       const leaders = workstreamLeaders(w, rows, live).filter(l => !l.ended)
@@ -263,8 +270,8 @@ export async function workstreamBriefing(
     }
     const current = w.coordinatorSessionId ? currentLeaderId(rows, w.coordinatorSessionId) : undefined
     const row = rows.find(r => r.id === current)
-    if (!row || row.endedAt || (live && !live.has(row.id))) return {}
-    return { coordinator: { id: row.conversationId ?? row.id, workstream: w.name } }
+    if (!row || row.endedAt || (live && !live.has(row.id))) return specialists
+    return { coordinator: { id: row.conversationId ?? row.id, workstream: w.name }, ...specialists }
   } catch (e) {
     console.error(`[workstreams] the briefing goes without its workstream: ${String(e)}`)
     return {}

@@ -45,6 +45,8 @@ export interface SpawnFilingRequest {
    * other refusal shows up before anything is written. The plan carries its placeholder id.
    */
   pendingTask?: Pick<Task, 'id' | 'title'> | undefined
+  /** The caller creates a subtask of this worker's own once every refusal is past, and files it there. */
+  subtaskToCome?: boolean | undefined
   /** Directories earlier plans of the same batch will occupy — they count as live sessions there. */
   extraLiveCwds?: readonly string[] | undefined
   /** Test seam: the git probe (the real one is process-global and a test file elsewhere may stub it). */
@@ -133,7 +135,7 @@ export async function planSpawnFiling(o: SpawnFilingRequest): Promise<FilingPlan
       ...(o.handoffKeepsRole ? { handoffKeepsRole: true } : {}),
       book, rows: canonRows, groups, repoOf, liveInCwd,
     })
-    if (misses.size === 0 || pass === 3) return checkAttach(plan, book)
+    if (misses.size === 0 || pass === 3) return checkAttach(plan, book, o.subtaskToCome)
     const todo = [...misses].slice(0, MAX_PROBES_PER_PASS)
     for (const d of misses) if (!todo.includes(d)) known.set(d, null)
     for (let i = 0; i < todo.length; i += PROBE_CONCURRENCY) {
@@ -166,9 +168,10 @@ export async function planReopenCwd(
 }
 
 /** Workers fail fast. Persons and hand-offs spawn first, then report the board's attach refusal. */
-function checkAttach(plan: FilingPlan, book: Pick<TaskBook, 'tasks' | 'subtasks'>): FilingPlan {
+function checkAttach(plan: FilingPlan, book: Pick<TaskBook, 'tasks' | 'subtasks'>, subtaskToCome?: boolean): FilingPlan {
   if (!plan.ok || plan.role !== 'worker' || !plan.taskId) return plan
   if (!plan.subtaskId) {
+    if (subtaskToCome) return plan
     // Only a leader is filed on the task itself. A worker that merely INHERITED the task from its
     // parent starts unfiled (never auto-assigned a subtask) with a warning; one that NAMED the task
     // alone is refused.
