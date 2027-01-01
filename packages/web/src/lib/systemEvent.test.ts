@@ -52,6 +52,7 @@ describe('parseSystemEvent', () => {
   })
   test('session headers carry the sender', () => {
     expect(parseSystemEvent('[from session child-1 · handback]\ndone')).toEqual({ kind: 'handback', sender: 'child-1', body: 'done' })
+    expect(parseSystemEvent('[from session child-1 · handback · result rs-1]\ndone')).toEqual({ kind: 'handback', sender: 'child-1', body: 'done' })
     expect(parseSystemEvent('[from session ab12 · block]\nx')?.kind).toBe('block')
     expect(parseSystemEvent('[from session ab12 · question]\nx')?.kind).toBe('session-question')
   })

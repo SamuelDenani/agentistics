@@ -26,7 +26,20 @@ export interface PersonRequest {
   to: string
   createdAt: string
   updatedAt: string
-  state: 'open'
+  /** `open` → `returned` (a final result exists) → `closed` (it reached the origin's seat). */
+  state: 'open' | 'returned' | 'closed'
+  result?: RequestResult
+}
+
+export interface RequestResult {
+  id: string
+  text: string
+  from: string
+  at: string
+  /** The board and the flows already have it: a later retry must not record it again. */
+  recorded?: boolean
+  /** Every session it may have reached, written BEFORE anything is typed. */
+  attempts: Array<{ session: string; conversationId?: string; briefed?: true }>
 }
 
 export interface PersonRequestsDoc {

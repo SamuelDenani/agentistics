@@ -11,6 +11,7 @@ import { __setSessionBackendForTest } from './index'
 import { resetHarnessAvailability } from './harness-available'
 import { ensureSpawnRole, storedRoleFor } from './session-roles'
 import { decideSessionRole, sessaoComPapelHostOp, type SpawnDoor, type SpawnFacts } from './spawn-gate'
+import { readPersonRequests, writePersonRequests } from './workstream-request-store'
 import { coordinatorHeld, mutateWorkstreams, newWorkstreamId, readWorkstreams } from './workstream-store'
 import { addSubtask, createTask, listTasks } from './task-web'
 import { createControlHost } from '../cli-start'
@@ -186,6 +187,21 @@ describe('agentop session: the coordinator', () => {
     expect(parseSessionArgs(['claude', '--handoff', '--workstream', 'w'])).toMatchObject({ kind: 'error' })
   })
 
+  test('a hand-off successor is briefed with a result nobody was there to receive, and it closes', async () => {
+    const leader = await session('kept-lead', 'leader')
+    const at = new Date().toISOString()
+    await writePersonRequests(list => [...list, {
+      id: 'rq-kept', ref: 'om-kept', text: 'ship it', at, conversationId: 'conv-kept-lead', from: leader, fromRole: 'leader',
+      to: 'kept-work', createdAt: at, updatedAt: at, state: 'returned',
+      result: { id: 'rs-kept', text: 'all of it is done', from: 'kept-work', at, attempts: [] },
+    }])
+    let argv: string[] = []
+    const r = await run(one('--handoff'), leader, { ...backend(), spawn: async (s: { id: string; argv: string[] }) => { argv = s.argv; hosted.add(s.id) } } as unknown as SessionBackend)
+    expect(r.result).toBe(0)
+    expect(argv.join('\n')).toContain('[from session kept-work · handback · result rs-kept]\nResult of request rq-kept (reference om-kept).\nall of it is done')
+    expect((await readPersonRequests(AGENTISTICS_DATA_DIR)).doc.requests.find(q => q.id === 'rq-kept')!.state).toBe('closed')
+  })
+
   test('refusals start nothing: no registry row, role or board task', async () => {
     const free = await workstream('refusals')
     const gone = await workstream('archived')
@@ -260,6 +276,32 @@ describe('agentop session: the coordinator', () => {
     const ws = await workstream('lead flag')
     expect((await run(one('--role', 'leader', '--workstream', ws))).result).toBe(0)
     expect((await read(ws)).leaderSessionIds).toHaveLength(1)
+  })
+
+  test('a coordinator started from the web door receives what came back to a gone coordinator', async () => {
+    const ws = await workstream('kept-web')
+    const at = new Date().toISOString()
+    await writePersonRequests(list => [...list, {
+      id: 'rq-web', ref: 'om-web', text: 'ship it', at, conversationId: 'conv-gone-coord', from: 'gone-coord', fromRole: 'coordinator', workstreamId: ws,
+      to: 'web-lead', createdAt: at, updatedAt: at, state: 'returned',
+      result: { id: 'rs-web', text: 'done', from: 'web-lead', at, attempts: [] },
+    }])
+    __setSessionBackendForTest(backend())
+    const host = createControlHost('en', { suspend: async (f: () => unknown) => f() } as never)
+    const r = (await quiet(() => host.spawnSession!({
+      harness: 'claude', cwd: process.cwd(), attach: false, origin: 'web', prompt: 'x', force: true, role: 'coordinator', workstream: ws,
+    } as never))).result
+    expect(r).toMatchObject({ ok: true })
+    expect((await readPersonRequests(AGENTISTICS_DATA_DIR)).doc.requests.find(q => q.id === 'rq-web')!.state).toBe('closed')
+  })
+
+  // The board-filing refusal needs a write that fails mid-spawn, so this is read off the source.
+  test('every refusal of the web door after the claim gives the kept results back', async () => {
+    const source = await Bun.file(join(import.meta.dir, '..', 'cli-start.ts')).text()
+    const claimed = source.slice(source.indexOf('.keptResultsFor('), source.indexOf('await kept.settle((!!planned'))
+    const beforeEachRefusal = claimed.split(/return \{\s*ok: false/).slice(0, -1)
+    expect(beforeEachRefusal.length).toBeGreaterThan(5)
+    expect(beforeEachRefusal.filter(code => !/kept\.settle\(false\)|abandon\(\)/.test(code))).toEqual([])
   })
 
   test('the web/VS Code door: no coordinator, and a coordinator opens a leader in its workstream', async () => {

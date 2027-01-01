@@ -72,6 +72,8 @@ export interface ContextInput {
   workstream?: { name: string; subject: string; instructions: string; leaders: readonly { id: string; title?: string }[] }
   /** The coordinator a leader hands back to. */
   coordinator?: { id: string; workstream: string }
+  /** Results of relayed requests that came back while nobody held this seat (`workstream-results.ts`). */
+  keptResults?: string
   /** The leader's workstream asks for AIPE specialists and `aipe` answers here (`specialists.ts`). */
   specialists?: 'aipe'
 }
@@ -259,6 +261,7 @@ export function contextText(i: ContextInput): string {
   if (worker && specialistSourceOfTask(i.taskTitle) === 'aipe') lines.push(AIPE_AGENT_LINE)
   if (i.handoffTakeover || i.handoffRelay) lines.push(HANDOFF_TAKEOVER_LINE)
   if (i.handoffRelay) lines.push(i.handoffRelay)
+  if (i.keptResults) lines.push(i.keptResults)
   // ORQ.H2 — a system item (never an owner message: NOT_OWNER skips `[from agentistics`), read FIRST by the successor.
   if (i.passagem) lines.push(`[from agentistics · passagem]\n${i.passagem}`)
   if (i.harnesses && i.harnesses.length > 0) lines.push(`Harnesses installed on this machine: ${i.harnesses.join(', ')}.`)

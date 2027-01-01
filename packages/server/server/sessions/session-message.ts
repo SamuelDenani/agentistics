@@ -20,6 +20,9 @@ import { intermediateNote, judgeHandback, type HandbackVerdict } from './handbac
 import {
   defaultRequestDeps, dropRequest, prepareRequest, requestBody, saveRequest, REQUEST_MESSAGES, type RequestDeps,
 } from './workstream-requests'
+import {
+  markResultRecorded, prepareReturn, resultKind, settleReturn, RETURN_MESSAGES, type ReturnPlan,
+} from './workstream-results'
 
 /**
  * `notice` is informational (a leader handover, an id/role change, an FYI): it is typed in with a header saying no reply is
@@ -71,6 +74,8 @@ export interface MessageRequest {
   ref?: string
   /** Only with kind=request: the sender's own words, delivered under their own label. */
   note?: string
+  /** kind=handback: the request this answers. A final one is returned to the request's origin, once. */
+  requestId?: unknown
   /**
    * Only with kind=handback: "I stopped on purpose, waiting for <this>" (an intermediate handback, not a final one).
    * Carried in the `session.handback` event so the engine does NOT close the worker between phases.
@@ -161,7 +166,7 @@ export function handbackFlowEvent(senderId: string, to: string, at: number, file
 }
 
 export type MessageReply =
-  | { ok: true; to: string; kind: MessageKind; delivered: boolean; /** kind=notice held for the idle target's next prompt. */ queued?: true; message: string; mirrored: boolean;/** kind=notice: the thread opened for it on the sender's task. */ threadId?: string;/** FLUXO.AVISOS 8: read as one slice of a longer piece. */ intermediate?: boolean; /** S2a: the move to review was REFUSED (handback held): its code and what is missing. */ held?: { code: string; missing: string[] };/** kind=request: the id the target hands back with. */ requestId?: string }
+  | { ok: true; to: string; kind: MessageKind; delivered: boolean; /** kind=notice held for the idle target's next prompt. */ queued?: true; message: string; mirrored: boolean;/** kind=notice: the thread opened for it on the sender's task. */ threadId?: string;/** FLUXO.AVISOS 8: read as one slice of a longer piece. */ intermediate?: boolean; /** S2a: the move to review was REFUSED (handback held): its code and what is missing. */ held?: { code: string; missing: string[] };/** kind=request: the id the target hands back with. */ requestId?: string; /** A returned result's id, and `kept` when no session holds the origin's seat. */ resultId?: string; kept?: true }
   | { ok: false; code: string; message: string; matches?: string[] }
 
 const MESSAGES: Record<string, string> = {
@@ -171,6 +176,8 @@ const MESSAGES: Record<string, string> = {
   request_has_body: 'kind=request takes no `body`: the words come from `ref`. Put your own in `note`.',
   ref_without_request: '`ref` and `note` go with kind=request only.',
   ...REQUEST_MESSAGES,
+  request_id_without_handback: '`requestId` goes with kind=handback only.',
+  ...RETURN_MESSAGES,
   bad_awaiting: '`awaiting` is only valid with kind=handback, and must be one line of at most 200 characters.',
   no_such_session: 'No session on this machine matches that reference.',
   ambiguous_session: 'More than one session matches that reference; use its id.',
@@ -204,7 +211,22 @@ export function messageHeader(senderId: string, kind: MessageKind): string {
 const lastSent = new Map<string, number>()
 export function resetMessageRateLimit(): void { lastSent.clear() }
 
+/** Results being delivered by this process: a retry of one that is still in flight sends nothing. */
+const returning = new Set<string>()
+
 export async function sendSessionMessage(
+  senderId: string | null,
+  req: MessageRequest,
+  deps: MessageDeps,
+): Promise<MessageReply> {
+  const requestId = typeof req.requestId === 'string' ? req.requestId.trim() : ''
+  if (!requestId) return deliverMessage(senderId, req, deps)
+  if (returning.has(requestId)) return fail('delivery_in_progress')
+  returning.add(requestId)
+  try { return await deliverMessage(senderId, req, deps) } finally { returning.delete(requestId) }
+}
+
+async function deliverMessage(
   senderId: string | null,
   req: MessageRequest,
   deps: MessageDeps,
@@ -224,17 +246,38 @@ export async function sendSessionMessage(
   const awaiting = typeof req.awaiting === 'string' ? req.awaiting.trim() : ''
   if (req.awaiting !== undefined && req.awaiting !== null && (typeof req.awaiting !== 'string' || (awaiting && (kind !== 'handback' || /[\r\n]/.test(awaiting) || [...awaiting].length > AWAITING_MAX)))) return fail('bad_awaiting')
 
+  const answers = typeof req.requestId === 'string' ? req.requestId.trim() : ''
+  if (answers && kind !== 'handback') return fail('request_id_without_handback')
+  // Judged on the sender's own words, before the request line is put in front of them.
+  const verdict = kind === 'handback' ? judgeHandback(body, awaiting) : { intermediate: false } as HandbackVerdict
+
   const rows = await deps.rows().catch(() => [] as FleetRowForGroups[])
   const currentTo = deps.resolveTarget ? await deps.resolveTarget(to).catch(() => to) : to
-  const r = resolveSessionForGroup(rows, currentTo)
-  if (!r.ok) return fail(r.code, undefined, r.matches)
-  const target = r.session
+  // A final answer to a relayed request: the server, not `to`, decides which session receives it.
+  let plan: ReturnPlan | undefined
+  if (answers) {
+    if (!deps.requests) return fail('requests_unavailable')
+    const prepared = await prepareReturn({ senderId, requestId: answers, to: currentTo, body, intermediate: verdict.intermediate }, rows, deps.requests)
+    if (!prepared.ok) return fail(prepared.code)
+    plan = prepared.plan
+  }
+  let target: FleetRowForGroups
+  if (plan) {
+    const { destination } = plan
+    target = rows.find(row => row.id === destination) ?? { id: destination, title: '' }
+    body = plan.text
+  } else {
+    const r = resolveSessionForGroup(rows, currentTo)
+    if (!r.ok) return fail(r.code, undefined, r.matches)
+    target = r.session
+  }
   if (target.id === senderId || (target.conversationId && target.conversationId === senderId)) return fail('self')
 
   const pair = `${senderId}→${target.id}`
   const t = deps.now()
   const prev = lastSent.get(pair)
-  if (prev !== undefined && t - prev < MESSAGE_MIN_GAP_MS) return fail('rate_limited')
+  // A returned result is bounded by its request's state, not by the clock.
+  if (!plan && prev !== undefined && t - prev < MESSAGE_MIN_GAP_MS) return fail('rate_limited')
 
   // Checked and written down BEFORE anything is typed: a target must never hold a request the file lacks.
   let requestId: string | undefined
@@ -259,12 +302,14 @@ export async function sendSessionMessage(
   // A store that fails, or a leadership that cannot be read, falls back to typing it.
   const queued = kind === 'notice' && await queueIfItCanWait(senderId, target, body, deps)
   let sentMessage: string | undefined
-  if (!queued) {
+  if (!queued && (!plan || plan.send === 'type')) {
+    const header = plan ? `[from session ${senderId} · ${resultKind(plan.resultId)}]` : messageHeader(senderId, kind)
     const typed = kind === 'notice' ? `${body}\n${noticeInstruction(planned)}` : body
-    const sent = await deps.prompt(target.id, `${messageHeader(senderId, kind)}\n${typed}`, { from: senderId, kind })
+    const sent = await deps.prompt(target.id, `${header}\n${typed}`, { from: senderId, kind })
     if (!sent.ok) {
       // Unconfirmed may have arrived, so that record stays: the target can relay it and hand it back.
       if (requestId && sent.failure !== 'unconfirmed') await dropRequest(requestId, deps.requests!.dataDir)
+      if (plan && sent.failure !== 'unconfirmed') await settleReturn(plan.requestId, 'failed', deps.requests!.dataDir)
       // Three different facts, three different answers: a dialog is open (nothing was typed — retry
       // after it is answered), the pane is gone (a real end), or the keys went in and the submit could
       // not be confirmed (the message may have arrived; the sender must look before it resends).
@@ -277,6 +322,7 @@ export async function sendSessionMessage(
     noteMessageTo(target.id, t, { from: senderId, kind })
   }
   lastSent.set(pair, t)
+  if (plan && plan.send !== 'keep') await settleReturn(plan.requestId, 'delivered', deps.requests!.dataDir)
 
   // Delivered or queued: now record the notice. A board refusal does not undo it.
   let noticeThread: NoticeThreadRef | undefined
@@ -296,8 +342,8 @@ export async function sendSessionMessage(
   let held: { held: string; code: string; missing: string[] } | undefined
   // FLUXO.AVISOS 8: an `awaiting` handback — or one whose text says it is part N of M — is one slice of a longer piece. It is
   // recorded and delivered, but it does not move the subtask to review and is not listed as delivered in the check-in.
-  const verdict = kind === 'handback' ? judgeHandback(body, awaiting) : { intermediate: false } as HandbackVerdict
-  if (filed.taskId && kind !== 'notice') {
+  // A retried result that was already recorded is not recorded twice.
+  if (filed.taskId && kind !== 'notice' && !plan?.recorded) {
     const res = await deps.comment(filed.taskId, {
       author: `session:${senderId.slice(0, 8)}`,
       body,
@@ -317,18 +363,24 @@ export async function sendSessionMessage(
   }
   // The engine reads `awaiting` as "do not close this worker between phases": an inferred slice is sent the same way.
   const eventAwaiting = awaiting || (verdict.source === 'inferred' ? `progress: ${verdict.marker}`.slice(0, AWAITING_MAX) : '')
-  if (kind === 'handback' && deps.handbackEvent) void deps.handbackEvent(handbackFlowEvent(senderId, target.id, t, filed, { text: body.slice(0, HANDBACK_TEXT_MAX), ...(eventAwaiting ? { awaiting: eventAwaiting } : {}) })).catch(() => {})
+  if (kind === 'handback' && !plan?.recorded && deps.handbackEvent) void deps.handbackEvent(handbackFlowEvent(senderId, target.id, t, filed, { text: body.slice(0, HANDBACK_TEXT_MAX), ...(eventAwaiting ? { awaiting: eventAwaiting } : {}) })).catch(() => {})
   const sliceNote = verdict.source === 'inferred' && verdict.marker ? ` ${intermediateNote(verdict.marker)}` : ''
   const heldNote = held ? ` Handback held: the piece stays where it was — ${held.held}` : ''
+  if (plan) await markResultRecorded(plan.requestId, deps.requests!.dataDir)
   const outcome = queued
     ? { delivered: false, queued: true as const, message: 'Queued: the target is idle, so no turn was opened; it reads this in front of its next prompt, grouped with the other notices (at most 5 per sender are kept).' }
-    : { delivered: true, message: `${sentMessage ?? 'Delivered.'}${sliceNote}${heldNote}` }
-  return { ok: true, to: target.id, kind, ...outcome, mirrored,...(noticeThread ? { threadId: noticeThread.threadId } : {}), ...(verdict.intermediate ? { intermediate: true } : {}), ...(held ? { held: { code: held.code, missing: held.missing } } : {}), ...(requestId ? { requestId } : {}) }
+    : plan?.send === 'keep'
+      ? { delivered: false, kept: true as const, message: `Kept: no session holds the origin's seat right now. The session that takes it over is briefed with the result, and you may send it again once one is running.${heldNote}` }
+      : { delivered: true, message: `${plan?.send === 'found' ? 'An earlier attempt had delivered it; nothing was sent again.' : sentMessage ?? 'Delivered.'}${sliceNote}${heldNote}` }
+  return { ok: true, to: target.id, kind, ...outcome, mirrored,...(noticeThread ? { threadId: noticeThread.threadId } : {}), ...(verdict.intermediate ? { intermediate: true } : {}), ...(held ? { held: { code: held.code, missing: held.missing } } : {}), ...(requestId ? { requestId } : {}), ...(plan ? { requestId: plan.requestId, resultId: plan.resultId } : {}) }
 }
 
 export function messageStatus(out: MessageReply): number {
   if (out.ok) return 200
   if (out.code === 'unverified_sender' || out.code === 'wrong_direction' || out.code === 'not_from_person') return 403
+  if (out.code === 'not_request_target' || out.code === 'not_the_origin') return 403
+  if (out.code === 'unknown_request') return 404
+  if (out.code === 'already_returned' || out.code === 'delivery_in_progress' || out.code === 'delivery_unverified') return 409
   if (out.code === 'requests_unavailable') return 503
   if (out.code === 'conversation_unreadable') return 409
   if (out.code === 'no_such_session') return 404

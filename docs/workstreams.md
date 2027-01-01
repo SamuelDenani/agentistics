@@ -118,6 +118,42 @@ Every refusal delivers and records nothing:
 | `conversation_unreadable` | the ref was not found and a conversation of the seat cannot be read: no reader for its harness (Hermes), or no linked conversation |
 | `requests_unavailable` | the record could not be written |
 
+### Results
+
+A final handback that carries `requestId` answers that request
+(`server/sessions/workstream-results.ts`). The request moves `open` -> `returned` -> `closed`, and only
+its current target or that session's successor may move it.
+
+- It goes back one level, to the live session holding the sender's seat now: a hand-off or a reopen is
+  followed, and a coordinator that was replaced without one is the workstream's current coordinator.
+  A worker answers its leader; the leader reviews and answers the coordinator with its own `requestId`.
+- A handback with `awaiting`, or one that says it is part N of M, is delivered as usual and leaves the
+  request open.
+- The result has an id in its header: `[from session <id> · handback · result rs-...]`. Every attempt is
+  written down before anything is typed. Before a retry the id is looked for in the conversations it
+  may have reached; if one cannot be read, or the target is working (the message may be queued), the
+  answer is `delivery_unverified` and nothing is sent again.
+  Limit: text left unsubmitted in the target's input box is in no transcript, so a retry types it again.
+- If no session holds the seat, the result is kept and the next session that takes it is briefed with
+  it: the successor of a leader or a coordinator, or a new coordinator of the workstream. A reopen
+  carries no briefing, so there the sender sends it again. A briefing carries at most 3 results, each
+  cut at 4000 characters; the whole text stays in the file.
+  Limit: the briefed session claims the result before it is launched. If the server dies (or, from the
+  web door, the start throws) before that launch is settled, the result stays `returned` with a
+  `briefed` attempt. No later session is briefed with it and a retry answers `delivery_unverified`,
+  because a briefing cannot be looked for in a transcript, so nothing is ever sent twice. Read the text
+  in `workstream-requests.json` under its request id.
+
+| Code | When |
+|---|---|
+| `request_id_without_handback` | `requestId` on another kind |
+| `unknown_request` | no such request |
+| `not_request_target` | the caller is not the session it was delivered to, nor its successor |
+| `not_the_origin` | `to` does not name the sender of the request |
+| `already_returned` | the result was delivered |
+| `delivery_in_progress` | the same result is being delivered now |
+| `delivery_unverified` | an earlier attempt cannot be checked |
+
 Delivered requests are kept in `~/.agentistics/workstream-requests.json` (mode 0600, carried by
 `agentop backup`), under the same file rules as `workstreams.json` below. What the server cannot tell
 apart from the person is in [security.md](security.md#8e-relayed-requests--what-a-reference-proves).

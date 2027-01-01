@@ -2400,9 +2400,13 @@ export async function spawnManaged(req: {
 
   // The briefing below looks `aipe` up: a server with a bare PATH needs the user's bin directories first.
   adoptUserBinOnPath()
+  // Results nobody held this seat to receive. A resume carries no briefing, so it takes none.
+  const kept = await (await import('./sessions/workstream-results')).keptResultsFor(
+    { sessionId: id, predecessorId: req.resumeId ? undefined : predecessorId, coordinatorOf: !req.resumeId && gate.role === 'coordinator' ? coordinates?.id : undefined }, backend)
   const ctx = buildSpawnContext(await withPassagem(await withCustodyQueue(await withOwnerRequests({
       ...(await workstreams.workstreamBriefing(storedContextRole.role, { workstream, predecessorId }, backend)),
       ...(relay ? { handoffRelay: relay.section } : {}),
+      ...(kept.section ? { keptResults: kept.section } : {}),
       ...(req.handoff ? { handoffTakeover: true } : {}),
       ...(await resolveContextAway(away)),
       ...(await resolveContextBrowser(req.harness)),
@@ -2430,7 +2434,7 @@ export async function spawnManaged(req: {
     conversationId: offeredConversationId,
     ...(accountRoot !== undefined ? { account: { root: accountRoot } } : {}),
   }, await spawnCapabilities(req.harness))
-  if (!planned.ok) return { ok: false, message: explainSpawnError(planned.error, s) }
+  if (!planned.ok) { await kept.settle(false); return { ok: false, message: explainSpawnError(planned.error, s) } }
   provisionMark('plan')
   if (req.account) applyAccountToPlan(planned.plan, req.account)
   const claudeConfigRoot = planned.plan.env?.CLAUDE_CONFIG_DIR
@@ -2439,6 +2443,7 @@ export async function spawnManaged(req: {
       await ensureClaudeProjectTrusted(claudeConfigRoot, req.cwd)
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
+      await kept.settle(false)
       return {
         ok: false,
         message: lang === 'pt'
@@ -2456,6 +2461,7 @@ export async function spawnManaged(req: {
   adoptUserBinOnPath()
   const bin = planned.plan.argv[0]
   if (bin && !hostWhich(bin, { PATH: process.env.PATH ?? '', negativeTtlMs: 30_000 })) {
+    await kept.settle(false)
     return { ok: false, message: s.sessNotOnPath(bin, process.env.PATH ?? '') }
   }
 
@@ -2483,6 +2489,7 @@ export async function spawnManaged(req: {
     const { configureSpawn } = await import('./sessions/spawn-configuration')
     const configuration = await configureSpawn({ taskId: req.contextTaskId, subtaskId: req.contextSubtaskId }, { id, conversationId: bornLink?.conversationId })
     if (!configuration.ready) {
+      await kept.settle(false)
       await removeSession(id)
       return { ok: false, configuration, message: `Not started: board filing pending (${configuration.pending.map(p => p.reason).join('; ')}).` }
     }
@@ -2509,7 +2516,7 @@ export async function spawnManaged(req: {
     await rekeyFolderMember(req.inherit.id, reopenKey).catch(() => {})
   }
   // A launch that fails takes its row with it: no row is ever left for a pane that is not there.
-  const abandon = () => removeSession(id).catch(() => {})
+  const abandon = async () => { await kept.settle(false); await removeSession(id).catch(() => {}) }
   provisionMark('spawn')
   await writeContextFile(planned.plan)
   try {
@@ -2569,6 +2576,7 @@ export async function spawnManaged(req: {
   // driver, the flag off) is stopped and the start refused — the engine then keeps its private conversation.
   if (req.ownerSession && backend.isStructured?.(id) !== true) {
     await backend.kill(id).catch(() => {})
+    await kept.settle(false)
     await removeSession(id).catch(() => {})
     return { ok: false, message: lang === 'pt' ? 'Este computador não abre esta sessão pelo protocolo estruturado do harness.' : 'This machine cannot open this session over the harness\'s structured protocol.' }
   }
@@ -2587,6 +2595,7 @@ export async function spawnManaged(req: {
   }
   // A leader a coordinator opens through this door takes its workstream (`agentop session` does the same).
   if (workstream && gate.role === 'leader') await workstreams.recordLeader(workstream.id, id)
+  await kept.settle((!!planned.plan.contextVia && planned.plan.contextVia !== 'none') || backend.isStructured?.(id) === true)
   if (handoffParentRow && inheritedRole !== 'worker' && !req.bookPassage) {
     // Link both rows, move the predecessor's whole team here, keep this leader at the root, retire the predecessor.
     await import('./sessions/team-links-io').then(m => m.completeLeaderHandoff(handoffParentRow.id, id, relay, handoffParentRow.handoffSeq)).catch(() => {})

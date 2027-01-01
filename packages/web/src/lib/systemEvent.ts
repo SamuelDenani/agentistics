@@ -93,7 +93,9 @@ export function parseSystemEvent(raw: string): SystemEvent | null {
   }
   // A flow's nudge is the flow talking — a system card, never the person's bubble.
   if (h.origin === 'flow') return { kind: 'flow', flow: h.flow!, label: what, body }
-  if (what === 'handback' || what === 'block') return { kind: what, sender: h.sender, body }
+  // `handback · result rs-…` answers a relayed request: the same card.
+  if (/^handback\b/.test(what)) return { kind: 'handback', sender: h.sender, body }
+  if (what === 'block') return { kind: what, sender: h.sender, body }
   if (what === 'question') return { kind: 'session-question', sender: h.sender, body }
   // `notice — no reply needed`: an FYI from another session (a leader handover, an id change) — never a delivery.
   // The instruction line is for the receiving model (where its reaction goes), not for the person.
