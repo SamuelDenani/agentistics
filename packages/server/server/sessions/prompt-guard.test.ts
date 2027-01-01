@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { HARNESS_ORDER, type HarnessId } from '@agentistics/core'
-import { classifySendFailure, promptIsBlocked } from './prompt-guard'
+import { awaitTypablePane, classifySendFailure, closedAfterSend, promptIsBlocked } from './prompt-guard'
 import { hasQueuedMessages } from '@agentistics/core'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -89,5 +89,47 @@ describe('MSG.CONFIRM busy TUI captures (H1)', () => {
     const frame = captured('codex-0.161.0/busy-queued.txt')
     expect(promptIsBlocked('codex', frame)).toBe(false)
     expect(planCodexSend('after-enter', frame, 'queued message A')).toBe('delivered')
+  })
+})
+
+/** The folder-trust dialog a fresh claude opens with, and what came before it: nothing at all. */
+const TRUST = ['────────', ' Accessing workspace:', ' /tmp/new', '', ' ❯ No, exit', '   Yes, I trust this folder', '', ' Enter to confirm · Esc to cancel']
+const BOX = ['● Ready.', '──────────', '❯ ', '──────────', '  ? for shortcuts']
+
+describe('awaitTypablePane — nothing is typed into a pane that is still booting', () => {
+  const play = (frames: string[][]) => {
+    let reads = 0
+    return { capture: async () => frames[Math.min(reads++, frames.length - 1)]!, reads: () => reads }
+  }
+  const fast = { timeoutMs: 100, pollMs: 1 }
+
+  test('a blank boot screen that turns into the trust dialog is a dialog, not a free input', async () => {
+    const out = await awaitTypablePane('claude', play([[], [], TRUST]).capture, fast)
+    expect(out.state).toBe('dialog')
+  })
+
+  test('a booting pane is typed into only once the input box stays on screen', async () => {
+    const p = play([[], BOX])
+    expect((await awaitTypablePane('claude', p.capture, fast)).state).toBe('ready')
+    expect(p.reads()).toBeGreaterThan(3)
+  })
+
+  test('a pane that never draws its input box is refused', async () => {
+    expect((await awaitTypablePane('claude', play([[]]).capture, { timeoutMs: 10, pollMs: 1 })).state).toBe('starting')
+  })
+
+  test('a session already at its input box costs one read', async () => {
+    const p = play([BOX])
+    expect((await awaitTypablePane('claude', p.capture, fast)).state).toBe('ready')
+    expect(p.reads()).toBe(1)
+  })
+})
+
+describe('closedAfterSend', () => {
+  test('a session that dies right after the keys is reported, a living one is not', async () => {
+    let alive = true
+    setTimeout(() => { alive = false }, 5)
+    expect(await closedAfterSend(async () => alive, Date.now(), 30)).toBe(true)
+    expect(await closedAfterSend(async () => true, Date.now(), 1)).toBe(false)
   })
 })

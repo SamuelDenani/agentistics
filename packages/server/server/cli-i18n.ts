@@ -216,6 +216,10 @@ export interface CliStrings {
   sessSendFailed: (id: string) => string
   sessSendUnconfirmed: (id: string) => string
   sessSessionEnded: string
+  /** Refused: the input box is not on screen yet. */
+  sessStillStarting: string
+  /** The session closed on the keys just typed. */
+  sessEndedOnSend: string
   /** The keystroke went in — and the sentence says what it did, not that it "approved". */
   sessApproved: (id: string) => string
   /** Refused: it is not asking anything at this moment, whatever the list said a poll ago. */
@@ -677,6 +681,8 @@ const EN: CliStrings = {
   sessSendFailed: (id: string) => `${id} did not take the keystroke — it may have just ended.`,
   sessSendUnconfirmed: (id: string) => `${id} is running but did not confirm it took the message — check its screen before sending it again.`,
   sessSessionEnded: 'The session ended.',
+  sessStillStarting: 'that session is not showing its input box yet (it may still be starting), so nothing was typed. Send it again in a few seconds.',
+  sessEndedOnSend: 'the session closed right after the text was typed, so it was NOT delivered. Reopen it and send again.',
   sessApproved: (id: string) => `sent the confirm key to ${id}.`,
   sessNotAsking: 'that session is not asking anything right now — nothing was sent.',
   sessApproveUnknown: (harness: string) =>
@@ -1121,6 +1127,8 @@ const PT: CliStrings = {
   sessSendFailed: (id: string) => `${id} não aceitou a tecla — pode ter acabado de encerrar.`,
   sessSendUnconfirmed: (id: string) => `${id} está rodando mas não confirmou ter recebido a mensagem — veja a tela dela antes de reenviar.`,
   sessSessionEnded: 'A sessão foi encerrada.',
+  sessStillStarting: 'essa sessão ainda não mostra a caixa de entrada (pode estar iniciando), então nada foi digitado. Envie de novo em alguns segundos.',
+  sessEndedOnSend: 'a sessão fechou logo depois que o texto foi digitado, então ele NÃO foi entregue. Reabra e envie de novo.',
   sessApproved: (id: string) => `tecla de confirmação enviada para ${id}.`,
   sessNotAsking: 'essa sessão não está perguntando nada agora — nada foi enviado.',
   sessApproveUnknown: (harness: string) =>

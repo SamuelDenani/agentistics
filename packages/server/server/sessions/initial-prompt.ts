@@ -90,6 +90,11 @@ export function promptSurfaceReady(frame: readonly string[], rules?: AttentionRu
   return hasInputSurface(frame)
 }
 
+/** The `type` fallback after the deadline: something is drawn, and it is not a dialog the keys would answer. PURE. */
+export function mayTypeAfterDeadline(frame: readonly string[], rules?: AttentionRules): boolean {
+  return frame.some(l => l.trim()) && !(rules && dialogPresent(frame, rules))
+}
+
 /** A turn is running — for a positional harness that means the prompt was already submitted. PURE. */
 export function turnRunning(frame: readonly string[], rules?: AttentionRules): boolean {
   if (!rules?.working) return false

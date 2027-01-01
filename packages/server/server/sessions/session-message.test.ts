@@ -417,3 +417,13 @@ describe('the route deadline', () => {
     expect(none.status).toBe(403)
   })
 })
+
+describe('an undelivered prompt says why', () => {
+  test('a dialog on the target names the wait and that nothing was typed', async () => {
+    const f = fake({ prompt: async () => ({ ok: false, failure: 'prompt' }) })
+    const out = await sendSessionMessage('child-1', { to: 'parent-1', kind: 'question', body: 'hi' }, f.deps)
+    expect(out).toMatchObject({ ok: false, code: 'target_blocked' })
+    expect(!out.ok && out.message).toContain('folder trust')
+    expect(!out.ok && out.message).toContain('nothing was typed')
+  })
+})

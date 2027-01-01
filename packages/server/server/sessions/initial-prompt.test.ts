@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { rulesFor } from './attention-rules'
-import { promptSurfaceReady, turnRunning, planPromptDelivery } from './initial-prompt'
+import { mayTypeAfterDeadline, promptSurfaceReady, turnRunning, planPromptDelivery } from './initial-prompt'
 
 const claude = rulesFor('claude')
 
@@ -94,5 +94,14 @@ describe('planPromptDelivery — the backend loop reads this each poll', () => {
     const idleCodex = ['› Find and fix a bug', '  send q to quit']
     const r = planPromptDelivery({ frame: idleCodex, rules: rulesFor('codex'), mode: 'submit', readyStreak: 5 })
     expect(r.action).toBe('wait')
+  })
+})
+
+describe('mayTypeAfterDeadline — the fallback never types into a dialog or a blank pane', () => {
+  const rules = rulesFor('claude')!
+  it('refused on the trust dialog and on nothing drawn; allowed on an unrecognised but drawn screen', () => {
+    expect(mayTypeAfterDeadline(['❯ No, exit', '  Yes, I trust this folder', '', 'Enter to confirm · Esc to cancel'], rules)).toBe(false)
+    expect(mayTypeAfterDeadline([], rules)).toBe(false)
+    expect(mayTypeAfterDeadline(['loading…'], rules)).toBe(true)
   })
 })

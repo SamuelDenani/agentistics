@@ -20,6 +20,7 @@ import { dialogOnScreen } from './attention'
 import type { HarnessId } from '@agentistics/core'
 import { rulesFor } from './attention-rules'
 import { classifyCodexSendFailure, codexIsBlockingFrame } from './codex-send'
+import { promptSurfaceReady } from './initial-prompt'
 
 export type SendFailure = 'prompt' | 'ended' | 'unconfirmed'
 
@@ -44,4 +45,52 @@ export function classifySendFailure(harness: HarnessId, frame: readonly string[]
   if (harness === 'codex') return classifyCodexSendFailure(frame, alive)
   if (!alive) return 'ended'
   return promptIsBlocked(harness, frame) ? 'prompt' : 'unconfirmed'
+}
+
+/** How long a send waits for a booting pane to draw its input box. Under the session-message deadline (25 s). */
+export const SURFACE_WAIT_MS = 15_000
+const SURFACE_POLL_MS = 400
+/** A pane that was not ready has to stay ready this many reads: a dialog can be the next thing drawn. */
+const SURFACE_STREAK = 3
+
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+/**
+ * Wait until a typed line would be a message: the input box is on screen and no dialog is.
+ * A booting pane buffers the keys and the dialog it draws next reads them — the folder-trust Enter
+ * takes "No, exit" and the session dies with the message.
+ *
+ * shortcut: only claude waits; capture the other harnesses' boot screens before gating them.
+ */
+export async function awaitTypablePane(
+  harness: HarnessId,
+  capture: () => Promise<readonly string[]>,
+  { timeoutMs = SURFACE_WAIT_MS, pollMs = SURFACE_POLL_MS } = {},
+): Promise<{ state: 'ready' | 'dialog' | 'starting'; frame: readonly string[] }> {
+  const deadline = Date.now() + timeoutMs
+  let waited = false
+  let streak = 0
+  for (;;) {
+    const frame = await capture()
+    if (promptIsBlocked(harness, frame)) return { state: 'dialog', frame }
+    if (harness !== 'claude') return { state: 'ready', frame }
+    if (promptSurfaceReady(frame)) {
+      if (!waited || ++streak >= SURFACE_STREAK) return { state: 'ready', frame }
+    } else {
+      waited = true
+      streak = 0
+    }
+    if (Date.now() >= deadline) return { state: 'starting', frame }
+    await sleep(pollMs)
+  }
+}
+
+/** A session this young may still be deciding to exit, so its check waits `SETTLE_MS` first. */
+const YOUNG_MS = 60_000
+const SETTLE_MS = 1_500
+
+/** Did the session end on the very keys just typed? */
+export async function closedAfterSend(alive: () => Promise<boolean>, bornMs: number, settleMs = SETTLE_MS): Promise<boolean> {
+  if (Date.now() - bornMs < YOUNG_MS) await sleep(settleMs)
+  return !(await alive())
 }
