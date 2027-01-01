@@ -53,6 +53,12 @@ describe('messages follow a replaced parent', () => {
   })
 })
 
+test('requestId outside a handback: the refusal says to send it without requestId', async () => {
+  const reply = await sendSessionMessage('sender', { to: 'x', kind: 'question', body: 'b', requestId: 'rq-1' }, fake().deps)
+  expect(reply).toMatchObject({ ok: false, code: 'request_id_without_handback' })
+  expect(reply.message).toContain('without `requestId`')
+})
+
 describe('handback moves the sender\'s subtask', () => {
   test('handback from a session filed on a subtask calls handbackSubtask', async () => {
     const moved: string[] = []
@@ -416,10 +422,4 @@ describe('the route deadline', () => {
     const none = await answerWithinDeadline(() => sendSessionMessage(null, { to: 'child-1', kind: 'notice', body: 'hello' }, f.deps), 5_000)
     expect(none.status).toBe(403)
   })
-})
-
-test('requestId outside a handback: the refusal says to send it without requestId', async () => {
-  const reply = await sendSessionMessage('sender', { to: 'x', kind: 'question', body: 'b', requestId: 'rq-1' }, fake().deps)
-  expect(reply).toMatchObject({ ok: false, code: 'request_id_without_handback' })
-  expect(reply.message).toContain('without `requestId`')
 })
