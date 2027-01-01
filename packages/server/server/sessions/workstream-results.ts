@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { isLiveState, type SessionRole } from '@agentistics/core'
 import { AGENTISTICS_DATA_DIR } from '../config'
 import { CONTEXT_CLOSE } from './agentistics-context'
+import { fixedSeat } from './nay-fixed'
 import { readRegistry } from './registry'
 import type { FleetRowForGroups } from './session-groups-web'
 import { liveIdsOf } from './spawn-filing-io'
@@ -97,7 +98,9 @@ export async function prepareReturn(
   const coordinator = request.fromRole === 'coordinator' && request.workstreamId
     ? (await readWorkstreams(dataDir)).doc.workstreams.find(w => w.id === request.workstreamId)?.coordinatorSessionId
     : undefined
-  const origins = [request.from, ...(coordinator ? [coordinator] : [])].map(id => currentLeaderId(rows, id))
+  // The fixed Nay conversation is a seat too: starting it over changes the session without a hand-off.
+  const general = request.fromRole === 'general' ? await fixedSeat(rows, dataDir) : undefined
+  const origins = [request.from, ...[coordinator, general].flatMap(id => id ? [id] : [])].map(id => currentLeaderId(rows, id))
   // `to` must name the origin's seat: any of its ids, or what the fleet resolves to one of them.
   const asked = fleet.find(r => r.id === a.to || r.conversationId === a.to || r.title === a.to)?.id
     ?? rows.find(r => r.conversationId === a.to)?.id ?? a.to
@@ -110,7 +113,9 @@ export async function prepareReturn(
   const at = new Date(deps.now()).toISOString()
   const before = request.result
   const result: RequestResult = before ?? { id: `rs-${randomUUID().replace(/-/g, '').slice(0, 10)}`, text: a.body, from: a.senderId, at, attempts: [] }
-  const destination = origins.find(id => isUp(fleet, rows, id))
+  // A general result goes to whoever holds the seat, never to a session that no longer does.
+  const holders = request.fromRole !== 'general' ? origins : general ? [general] : []
+  const destination = holders.find(id => isUp(fleet, rows, id))
   const found = result.attempts.length ? await lookFor(result, rows, fleet, deps) : 'absent'
   if (found === 'unknown') return no('delivery_unverified')
 
@@ -134,7 +139,7 @@ export async function prepareReturn(
     plan: {
       requestId: request.id, resultId: result.id,
       text: `Result of request ${request.id} (reference ${request.ref}).\n${result.text}`,
-      destination: destination ?? currentLeaderId(rows, request.from),
+      destination: destination ?? general ?? currentLeaderId(rows, request.from),
       send, recorded: !!result.recorded,
     },
   }
@@ -167,16 +172,16 @@ export interface KeptResults {
 }
 
 /**
- * The results no session received that belong to the seat a new session takes: its predecessor's, or
- * the coordinator seat of its workstream when the coordinator that asked is gone. Claimed under the
- * store's lock, so nothing else delivers them meanwhile.
+ * The results no session received that belong to the seat a new session takes: its predecessor's, the
+ * coordinator seat of its workstream when the coordinator that asked is gone, or the fixed Nay
+ * conversation (`general`). Claimed under the store's lock, so nothing else delivers them meanwhile.
  */
 export async function claimKeptResults(
-  of: { sessionId: string; predecessorId?: string | undefined; coordinatorOf?: string | undefined; live?: ReadonlySet<string> | undefined },
+  of: { sessionId: string; predecessorId?: string | undefined; coordinatorOf?: string | undefined; general?: boolean | undefined; live?: ReadonlySet<string> | undefined },
   rows: readonly RequestRow[], dataDir = AGENTISTICS_DATA_DIR,
 ): Promise<KeptResults> {
   const none: KeptResults = { settle: async () => {} }
-  if (!of.predecessorId && !of.coordinatorOf) return none
+  if (!of.predecessorId && !of.coordinatorOf && !of.general) return none
   const gone = (id: string): boolean => {
     const current = currentLeaderId(rows, id)
     const row = rows.find(r => r.id === current)
@@ -184,8 +189,9 @@ export async function claimKeptResults(
   }
   const mine = (r: PersonRequest): boolean =>
     r.state === 'returned' && !!r.result && r.result.attempts.length === 0
-    && ((!!of.predecessorId && sameSeat(rows, of.predecessorId, r.from))
-      || (r.fromRole === 'coordinator' && !!of.coordinatorOf && r.workstreamId === of.coordinatorOf && gone(r.from)))
+    && (r.fromRole === 'general' ? !!of.general
+      : (!!of.predecessorId && sameSeat(rows, of.predecessorId, r.from))
+        || (r.fromRole === 'coordinator' && !!of.coordinatorOf && r.workstreamId === of.coordinatorOf && gone(r.from)))
   try {
     if (!(await readPersonRequests(dataDir)).doc.requests.some(mine)) return none
     let claimed: PersonRequest[] = []
@@ -215,10 +221,10 @@ export async function claimKeptResults(
 
 /** `claimKeptResults` over the real registry and backend, for the two places that start a session. */
 export async function keptResultsFor(
-  of: { sessionId: string; predecessorId?: string | undefined; coordinatorOf?: string | undefined },
+  of: { sessionId: string; predecessorId?: string | undefined; coordinatorOf?: string | undefined; general?: boolean | undefined },
   backend: Parameters<typeof liveIdsOf>[0],
 ): Promise<KeptResults> {
-  if (!of.predecessorId && !of.coordinatorOf) return { settle: async () => {} }
+  if (!of.predecessorId && !of.coordinatorOf && !of.general) return { settle: async () => {} }
   const [rows, live] = await Promise.all([readRegistry().catch(() => []), liveIdsOf(backend).catch(() => undefined)])
   return claimKeptResults({ ...of, live }, rows)
 }

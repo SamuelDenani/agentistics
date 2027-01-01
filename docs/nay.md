@@ -65,6 +65,24 @@ One Nay conversation is always the same one, on its own page (Sessions › Nay).
 - **The dock** marks the conversation "Fixed" and opens the page for it. While `/nay` is on screen the
   dock leaves that session to the page, so it is never drawn twice.
 
+### Handing requests to coordinators
+
+The order is Nay, the coordinator of a [workstream](workstreams.md), leaders, workers. The fixed
+conversation, and no other Nay session, is briefed to hand the person's requests to coordinators: by
+[reference](workstreams.md#requests), never in its own words; never to a leader or a worker; answering
+directly what needs no workstream; asking when two workstreams fit; and reporting each result when it
+arrives. It may start a coordinator for an existing workstream after the person's yes. The model
+chooses the workstream; the server only checks the direction.
+
+It needs the agentistics MCP tools to prove which session it is. With the own-agent persona and its MCP
+server off (Settings → Chat), a hand-off is refused (`nay_without_mcp`) and the page says so.
+
+The page lists the open and returned requests with their workstream, as stored, and re-reads them every
+few seconds. A request leaves the list when its result reaches the conversation.
+
+A conversation already running when this arrived has not been briefed: "Start over", or a reopen,
+briefs it.
+
 ## The panel
 
 The Nay panel (`NayDock`) has two tabs:

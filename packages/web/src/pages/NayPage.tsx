@@ -2,7 +2,7 @@
  * NayPage (`/nay`) — the ONE fixed Nay conversation, full size. The chat is the workspace's own
  * `SessionChat`; visiting never starts a session (that spends the person's quota). See docs/nay.md.
  */
-import { useCallback, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { Loader2 } from 'lucide-react'
 import { sessionRunning } from '@agentistics/tui/control/session-dimensions'
@@ -11,11 +11,48 @@ import { SessionChat } from '../components/sessions/SessionChat'
 import { useIsMobile } from '../hooks/useIsMobile'
 import type { AppContext } from '../lib/app-context'
 import { useFleet, useFleetIndex } from '../lib/fleet'
-import { composerMetrics, fleetKeyOf, loadNayFixed, nayFixedRow, openNayFixed, useNayFixed, useNayPageOffered } from '../lib/nayFixed'
+import { composerMetrics, fleetKeyOf, loadNayFixed, nayFixedRow, openNayFixed, useNayFixed, useNayPageOffered, type NayFixedView } from '../lib/nayFixed'
 import { ConfirmModal, dialogButtonStyle } from './settings/primitives'
 
 /** How long a session just started may be missing from the fleet before the page stops saying so. */
 const ARRIVAL_MS = 20_000
+/** A request changes state without any session appearing or ending, which is all the fleet would say. */
+const REQUESTS_MS = 5_000
+
+const line: CSSProperties = { margin: '0 0 8px', fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.5 }
+
+/** What was handed to the workstreams and is not closed yet, exactly as stored. */
+function Handoffs({ view, pt, isMobile }: { view: NayFixedView; pt: boolean; isMobile: boolean }) {
+  if (view.state !== 'ready') return null
+  const requests = view.requests ?? []
+  return (
+    <>
+      {view.handoffBlocked && <p role="status" style={line}>{pt
+        ? 'Esta conversa roda sem o servidor MCP do agentistics (Configurações → Chat), então não consegue passar pedidos adiante.'
+        : 'This conversation runs without the agentistics MCP server (Settings → Chat), so it cannot hand off requests.'}</p>}
+      {view.requestsUnreadable && <p role="status" style={line}>{pt ? 'Não foi possível ler os pedidos.' : 'The requests cannot be read.'}</p>}
+      {requests.length > 0 && (
+        <details open data-nay-requests style={{ ...line, flexShrink: 0, border: '1px solid var(--border)', borderRadius: 8, padding: '0 10px' }}>
+          <summary style={{ cursor: 'pointer', fontWeight: 600, lineHeight: isMobile ? '44px' : '32px' }}>
+            {pt ? 'Pedidos' : 'Requests'} ({requests.length})
+          </summary>
+          {/* Bounded: the composer below stays on screen however many there are. */}
+          <ul style={{ listStyle: 'none', margin: 0, padding: '0 0 6px', maxHeight: 'calc(20dvh / var(--ui-zoom, 1))', overflowY: 'auto' }}>
+            {requests.map(r => (
+              <li key={r.id} style={{ display: 'flex', flexWrap: 'wrap', columnGap: 8, padding: '4px 0', borderTop: '1px solid var(--border)' }}>
+                <strong style={{ color: r.state === 'returned' ? 'var(--anthropic-orange)' : 'var(--text-primary)' }}>
+                  {r.state === 'returned' ? (pt ? 'Devolvido' : 'Returned') : (pt ? 'Aberto' : 'Open')}
+                </strong>
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{r.workstream ?? '—'}</span>
+                <span title={r.text} style={{ flex: '1 1 160px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.text}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </>
+  )
+}
 
 export default function NayPage() {
   const ctx = useOutletContext<AppContext>()
@@ -30,6 +67,12 @@ export default function NayPage() {
   const [notice, setNotice] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const [started, setStarted] = useState<{ id: string; at: number } | null>(null)
+
+  useEffect(() => {
+    if (!offered) return
+    const timer = setInterval(() => { if (!document.hidden) void loadNayFixed(lang) }, REQUESTS_MS)
+    return () => clearInterval(timer)
+  }, [offered, lang])
 
   const openChat = useCallback(async (body: { fresh?: boolean; current?: string } = {}) => {
     setBusy(true)
@@ -111,6 +154,7 @@ export default function NayPage() {
       <PageHeader lang={lang} areaId="sessions" pageId="nay" isMobile={isMobile}
         actions={canStartOver ? [{ label: pt ? 'Começar de novo' : 'Start over', onClick: () => setConfirming(true) }] : []} />
       {notice && <p role="alert" style={{ margin: '0 0 8px', fontSize: 13, color: 'var(--anthropic-orange)' }}>{notice}</p>}
+      {available && <Handoffs view={view} pt={pt} isMobile={isMobile} />}
       {content()}
       <ConfirmModal
         open={confirming}

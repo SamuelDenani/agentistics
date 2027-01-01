@@ -82,13 +82,17 @@ unverified_sender`. A body without it is the person.
 | any proven session | list and show |
 | the workstream's own coordinator | also edit `subject` and `instructions` |
 
+Only the person starts a coordinator, with one exception: the fixed Nay conversation may start one for
+a workstream that already exists (`agentop session <harness> --role coordinator --workstream <ref>`),
+under the same limits: not archived, one live coordinator.
+
 Archiving is refused (`live_sessions`, naming them) while the coordinator or a recorded leader runs.
 It never ends a session. Workers a leader started are not recorded in the workstream, so they do not
 hold it.
 
 ## Requests
 
-A coordinator or a leader passes a person's request down by reference, never in its own words
+The fixed Nay conversation, a coordinator or a leader passes a person's request down by reference, never in its own words
 (`server/sessions/workstream-requests.ts`, `person-messages.ts`).
 
 1. `agentistics_person_messages` (`POST /api/person-messages`) lists the person's latest 20 messages
@@ -104,8 +108,11 @@ A coordinator or a leader passes a person's request down by reference, never in 
 4. The target reads `[from session <id> · request]`, the words quoted whole and unchanged, then the
    note under its own label. It is never read as the person typing there.
 
-Only two directions exist: a coordinator to the leaders of its workstream, and a leader to the workers
-it opened.
+Only three directions exist: the [fixed Nay conversation](nay.md#the-fixed-conversation-nay) to the
+current coordinator of a workstream that is not archived, a coordinator to the leaders of its
+workstream, and a leader to the workers it opened. The Nay seat is the session recorded in
+`nay-fixed.json`, followed through reopens and hand-offs; another session in Nay's folder has none of
+it. That seat talks to coordinators only, whatever role its session carries.
 
 Every refusal delivers and records nothing:
 
@@ -113,6 +120,7 @@ Every refusal delivers and records nothing:
 |---|---|
 | `ref_required`, `request_has_body`, `ref_without_request` | the call is malformed |
 | `wrong_direction` | any other pair of sessions |
+| `nay_without_mcp` | the fixed conversation's persona is set to run without the MCP server |
 | `ref_not_found` | the ref is in neither place, and every conversation of the seat was read |
 | `not_from_person` | the turn exists and the person did not write it: an opening briefing, another session's or agentistics' message, a notification |
 | `conversation_unreadable` | the ref was not found and a conversation of the seat cannot be read: no reader for its harness (Hermes), or no linked conversation |
@@ -127,6 +135,8 @@ its current target or that session's successor may move it.
 - It goes back one level, to the live session holding the sender's seat now: a hand-off or a reopen is
   followed, and a coordinator that was replaced without one is the workstream's current coordinator.
   A worker answers its leader; the leader reviews and answers the coordinator with its own `requestId`.
+- A result for the Nay seat goes to whoever holds it, also after "Start over", which replaces the
+  session without a hand-off. A result kept for it is briefed to the next session that takes the seat.
 - A handback with `awaiting`, or one that says it is part N of M, is delivered as usual and leaves the
   request open.
 - The result has an id in its header: `[from session <id> · handback · result rs-...]`. Every attempt is

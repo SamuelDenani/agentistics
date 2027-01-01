@@ -79,6 +79,8 @@ export interface FleetSpawnBody {
   handoff?: unknown
   /** SET BY THE SERVER ONLY (the route deletes it from the wire): this hand-off is a hand-off-book passage. */
   bookPassage?: unknown
+  /** SET BY THE SERVER ONLY (the route deletes it from the wire): this start is the fixed Nay conversation. */
+  nayFixed?: unknown
   prompt?: unknown
   model?: unknown
   effort?: unknown
@@ -125,6 +127,8 @@ export interface FleetSpawnPlan {
   handoff?: true
   /** A hand-off-book passage (server-set): the successor keeps the predecessor as parent until the book confirms. */
   bookPassage?: true
+  /** The fixed Nay conversation (server-set): briefed as such. */
+  nayFixed?: true
   prompt?: string
   model?: string
   effort?: string
@@ -283,6 +287,7 @@ export function planFleetSpawn(
       ...(parentVerified ? { parentVerified: true as const } : {}),
       ...(handoff ? { handoff: true as const } : {}),
       ...(handoff && body.bookPassage === true ? { bookPassage: true as const } : {}),
+      ...(body.nayFixed === true ? { nayFixed: true as const } : {}),
       ...(prompt ? { prompt } : {}),
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),

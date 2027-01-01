@@ -76,6 +76,8 @@ export interface ContextInput {
   keptResults?: string
   /** The leader's workstream asks for AIPE specialists and `aipe` answers here (`specialists.ts`). */
   specialists?: 'aipe'
+  /** The fixed Nay conversation (`nay-fixed.ts`): its own briefing replaces the role's. */
+  nayFixed?: boolean
 }
 
 /** What a leader of a workstream with AIPE specialists is told, on top of everything a leader is told. */
@@ -83,6 +85,18 @@ export const AIPE_LEADER_LINE = 'Specialists: this workstream opens AIPE agents 
 
 /** The one extra line of a worker whose task AIPE's dispatch filed (`specialistSourceOfTask`). */
 export const AIPE_AGENT_LINE = 'AIPE opened you for your leader: after recording the result where your brief says, also send your leader a handback (agentistics_session_message, kind: handback) with the status, the PR link and the evidence. If the status is blocked or escalated, send it with kind: block instead.'
+
+/** What the fixed Nay conversation is told, and no other session. */
+export const NAY_FIXED_BRIEFING = [
+  "You are the person's fixed Nay conversation. You hand their requests to the coordinators of their workstreams.",
+  '- agentistics_workstreams lists the workstreams and each one\'s coordinator.',
+  '- To hand a request off: get its reference with agentistics_person_messages, then agentistics_session_message with kind "request", `to` the coordinator, `ref`, and a `note` only if you must add something. Pass the person\'s words by reference, never in your own words.',
+  '- You talk to coordinators only: never open or message a leader or a worker.',
+  '- Answer directly what needs no workstream. When two workstreams fit a request, ask the person which one.',
+  '- A workstream with no running coordinator: after the person says yes, start one with `agentop session <harness> --role coordinator --workstream <id> --bg --cwd <dir> --name "<title>"`, with no -p, then send the request by reference. <dir> is a directory of that workstream\'s repositories, never your own; ask if you do not know it. Creating, renaming, archiving or restoring a workstream, and its policy, are the person\'s.',
+  '- When a result arrives (a message headed "handback · result rs-…"), report it to the person.',
+  '- All of this needs the agentistics MCP tools. Without them you cannot prove which session you are: tell the person that this conversation runs without the agentistics MCP server, so it cannot hand off.',
+].join('\n')
 
 /** One line, stated once: who wins when two instructions disagree. */
 export const PRECEDENCE_LINE = 'Precedence when instructions disagree: the owner\'s direct word > autonomous-mode authorisations > the brief you were given > CLAUDE.md/AGENTS.md > memory > this generic briefing and skills.'
@@ -197,13 +211,16 @@ export function contextText(i: ContextInput): string {
     METRICS_DASHBOARDS_LINE,
     briefingText(i.lang ?? 'en', { planLimitsAvailable: planLimits && !worker && !coordinator, away }),
     ...(i.packsBriefing ? [i.packsBriefing[i.lang === 'pt' ? 'pt' : 'en']] : []),
-    roleLine(i.role),
-    // The leader's mandatory rules, once; a session with no role yet may become leader and gets them up front.
-    ...(coordinator ? [coordinatorRulesText()] : planLimits && !worker ? [i.role === 'leader' ? leaderRulesText() : `If you are or become the leader. ${leaderRulesText()}`] : []),
+    ...(i.nayFixed ? [NAY_FIXED_BRIEFING] : [
+      roleLine(i.role),
+      // The leader's mandatory rules, once; a session with no role yet may become leader and gets them up front.
+      ...(coordinator ? [coordinatorRulesText()] : planLimits && !worker ? [i.role === 'leader' ? leaderRulesText() : `If you are or become the leader. ${leaderRulesText()}`] : []),
+    ]),
     ...awayBriefingLines(i.away, i.role, now, { planLimitsInBriefing: planLimits, ruleInBriefing: true, lang: i.lang }),
     ...flowLines(i.lang ?? 'en', i.role, !!i.taskId),
   ]
-  switch (i.role) {
+  // The fixed conversation opens no leaders or workers, whatever role a hand-off left on it.
+  if (!i.nayFixed) switch (i.role) {
     case 'worker': break
     case 'coordinator': {
       const gate = away ? 'Opening leaders is pre-authorised within the autonomous-mode limits above (no per-session approval)' : 'Open leaders only after the user explicitly approves'
@@ -280,7 +297,7 @@ export function contextText(i: ContextInput): string {
       ? `- Do not delete, move or rewrite files outside ${i.cwd}; defer safely and record the decision instead of addressing the owner.`
       : `- Do not delete, move or rewrite files outside ${i.cwd} without asking.`,
   )
-  if (!worker) lines.push(
+  if (!worker && !i.nayFixed) lines.push(
     away
       ? "- Clean up after yourself: when a session you started has finished and its work is committed/pushed, close it (`agentop session kill <id> --folder \"<finished folder>\"`) so it is filed in the task's finished folder; when a git worktree you created has been merged or published, remove it (git worktree remove). Defer anything you did not create and record it for the owner's return."
       : "- Clean up after yourself: when a session you started has finished and its work is committed/pushed, close it (`agentop session kill <id> --folder \"<finished folder>\"`) so it is filed in the task's finished folder; when a git worktree you created has been merged or published, remove it (git worktree remove) — never leave finished sessions, worktrees, temp servers or temp files accumulating on the user's machine. Ask before removing anything you did not create.",

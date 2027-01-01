@@ -331,7 +331,8 @@ agentop session <harness> --role leader --workstream <ref> ...
 `<ref>` is a [workstream](workstreams.md)'s id, exact name or unique id prefix.
 
 - A coordinator needs a workstream that is not archived (`coordinator_needs_workstream`).
-- Only the person starts one; a session that asks is refused (`coordinator_by_person`).
+- Only the person, or their [fixed Nay conversation](nay.md#handing-requests-to-coordinators), starts
+  one; any other session that asks is refused (`coordinator_by_person`).
 - A workstream has one live coordinator (`coordinator_exists`). The check and the record are one
   write under the store's lock, so of two starts at once only one runs. A start that fails or is
   killed does not keep the workstream.

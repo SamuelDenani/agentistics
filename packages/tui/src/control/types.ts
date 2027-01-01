@@ -2016,6 +2016,8 @@ export interface SpawnSessionRequest {
   handoff?: boolean
   /** A hand-off-book passage (server-set): no spawn-time re-root / retire; the book confirm retires. */
   bookPassage?: boolean
+  /** The fixed Nay conversation being started (server-set, `/api/fleet/nay/fixed`). */
+  nayFixed?: boolean
   /** Explicit briefing role for CLI/web callers. */
   role?: SessionRole
   /** The workstream (id or name) a new coordinator is started for. */

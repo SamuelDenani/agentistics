@@ -38,6 +38,8 @@ export interface SpawnFacts {
   inheritedRole?: SessionRole
   /** The stored role of the session that asks. */
   requesterRole?: SessionRole
+  /** The session that asks is proven and holds the fixed Nay conversation: it may start a coordinator. */
+  requesterFixed?: boolean
   /** The workstream this spawn is for, when one is named or inherited from the coordinator that asks. */
   workstream?: { archived: boolean; hasCoordinator: boolean }
   /** H4: the owner request this spawn serves, when it serves one. */
@@ -58,7 +60,7 @@ const SENTENCE: Record<Exclude<SpawnGateRefusal, 'gate_refused' | 'gate_failed'>
   worker_handoff: 'A hand-off successor is the new leader, so it cannot be --role worker. Nothing was started.',
   role_conflict: 'This conversation is already recorded with another role; reopen it as it is (drop --role) or start a new session. Nothing was started.',
   coordinator_needs_workstream: 'A coordinator runs one workstream that is not archived: pass --workstream <id|name>. Nothing was started.',
-  coordinator_by_person: 'Only the person starts a coordinator for now; a session cannot. Nothing was started.',
+  coordinator_by_person: 'Only the person, or their fixed Nay conversation, starts a coordinator. Nothing was started.',
   coordinator_exists: 'This workstream already has a live coordinator: end it first, or name another workstream. Nothing was started.',
   coordinator_opens_leaders: 'A coordinator opens leaders only: drop --role, or pass --role leader. Nothing was started.',
 }
@@ -84,7 +86,7 @@ export function decideSessionRole(f: SpawnFacts): SpawnGateAnswer {
       : f.parentId || (f.requestedBy.kind !== 'owner' && (f.subtaskId || f.requestedBy.kind === 'flow' || f.requestedBy.kind === 'engine')) ? 'worker' : undefined)
   // A NEW coordinator: not a hand-off's successor, not the reopen of one.
   const newCoordinator = role === 'coordinator' && f.door !== 'handoff' && f.inheritedRole !== 'coordinator'
-  if (newCoordinator && f.requestedBy.kind !== 'owner') return no('coordinator_by_person')
+  if (newCoordinator && f.requestedBy.kind !== 'owner' && !(f.requestedBy.kind === 'session' && f.requesterFixed)) return no('coordinator_by_person')
   if (f.requesterRole === 'coordinator' && f.door !== 'handoff' && role !== 'leader') return no('coordinator_opens_leaders')
   if (newCoordinator && (!f.workstream || f.workstream.archived)) return no('coordinator_needs_workstream')
   if (newCoordinator && f.workstream?.hasCoordinator) return no('coordinator_exists')

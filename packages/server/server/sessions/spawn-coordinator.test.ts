@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { createWorkstream, resolveWorkstream, type SessionRole, type Workstream } from '@agentistics/core'
 import { batch, start } from './cli-session'
 import { parseSessionArgs } from './cli-parse'
+import { NAY_FIXED_BRIEFING } from './agentistics-context'
 import { addSession, patchSession, readRegistry } from './registry'
 import { __setHarnessAgentsReaderForTest } from './harness-agents-io'
 import { __setSessionBackendForTest } from './index'
@@ -77,6 +78,12 @@ describe('decideSessionRole — every door against owner, coordinator, leader an
     expect(said(facts('cli-start', 'owner', { role: 'coordinator', workstream: free, subtaskId: 's-1' }))).toBe('leader_on_subtask')
     expect(said(facts('reopen', 'owner', { inheritedRole: 'coordinator' }))).toBe('coordinator')
     expect(said(facts('fleet-spawn', 'owner', { inheritedRole: 'coordinator' }))).toBe('coordinator')
+  })
+
+  test('the fixed Nay conversation, as a proven session, may start one; the flag means nothing else', () => {
+    const ask = { role: 'coordinator' as const, workstream: free, requesterFixed: true }
+    expect(said({ door: 'cli-start', harness: 'claude', requestedBy: { kind: 'session', id: 's' }, ...ask })).toBe('coordinator')
+    expect(said({ door: 'engine', harness: 'claude', requestedBy: { kind: 'engine' }, ...ask })).toBe('coordinator_by_person')
   })
 
   test('the host op answers the same refusal', async () => {
@@ -200,6 +207,28 @@ describe('agentop session: the coordinator', () => {
     expect(r.result).toBe(0)
     expect(argv.join('\n')).toContain('[from session kept-work · handback · result rs-kept]\nResult of request rq-kept (reference om-kept).\nall of it is done')
     expect((await readPersonRequests(AGENTISTICS_DATA_DIR)).doc.requests.find(q => q.id === 'rq-kept')!.state).toBe('closed')
+  })
+
+  test('the fixed Nay conversation starts a coordinator, and its hand-off is briefed as it; another Nay session is neither', async () => {
+    const ws = await workstream('from nay')
+    for (const id of ['nay-seat', 'nay-plain']) {
+      await addSession({ id, harness: 'claude', cwd: process.cwd(), createdAt: new Date().toISOString(), conversationId: `conv-${id}` } as ManagedSession)
+      hosted.add(id)
+    }
+    const record = join(AGENTISTICS_DATA_DIR, 'nay-fixed.json')
+    writeFileSync(record, JSON.stringify({ version: 1, sessionId: 'nay-seat' }))
+    try {
+      await refused(one('--role', 'coordinator', '--workstream', ws), /Only the person/, 'nay-plain')
+      expect((await run(one('--role', 'coordinator', '--workstream', ws), 'nay-seat')).result).toBe(0)
+      let argv: string[] = []
+      const capture = { ...backend(), spawn: async (s: { id: string; argv: string[] }) => { argv = s.argv; hosted.add(s.id) } } as unknown as SessionBackend
+      expect((await run(one('--handoff'), 'nay-plain', capture)).result).toBe(0)
+      expect(argv.join('\n')).not.toContain(NAY_FIXED_BRIEFING)
+      expect((await run(one('--handoff'), 'nay-seat', capture)).result).toBe(0)
+      expect(argv.join('\n')).toContain(NAY_FIXED_BRIEFING)
+    } finally {
+      rmSync(record, { force: true })
+    }
   })
 
   test('refusals start nothing: no registry row, role or board task', async () => {

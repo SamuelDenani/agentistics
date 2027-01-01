@@ -4,6 +4,7 @@
  * `nay-fixed.json` records it by session id, not by directory: several sessions share Nay's folder and
  * the `own-agent` responder runs in another. The id is read through `currentLeaderId`, so a reopened or
  * handed-off session is still the same conversation. Same file rules as `workstreams.json`.
+ * It is also a seat: the one above the coordinators, that relays the person's requests to them.
  * See docs/nay.md.
  */
 import { readFile } from 'node:fs/promises'
@@ -14,6 +15,8 @@ import { withFileLock } from './file-lock'
 import { readRegistry } from './registry'
 import { withResumeLock } from './resume-lock'
 import { currentLeaderId, type TeamRow } from './team-links'
+import { readPersonRequests } from './workstream-request-store'
+import { readWorkstreams } from './workstream-store'
 
 export const NAY_FIXED_FILE = 'nay-fixed.json'
 const VERSION = 1
@@ -51,6 +54,48 @@ export function resolveFixed<R extends TeamRow>(rows: readonly R[], sessionId: s
   return { id: row?.id ?? current, ...(conv ? { conversationId: conv } : {}), ...(row ? { row } : {}) }
 }
 
+/** The record, when this build can read it. Never writes. */
+const seatDoc = async (dataDir: string): Promise<(NayFixedDoc & { sessionId: string }) | undefined> => {
+  const doc = await load(join(dataDir, NAY_FIXED_FILE)).catch(() => null)
+  return doc?.sessionId && doc.version <= VERSION ? { ...doc, sessionId: doc.sessionId } : undefined
+}
+
+/** The session holding the fixed conversation's seat now. Being in Nay's folder grants nothing. */
+export async function fixedSeat(rows: readonly TeamRow[], dataDir = AGENTISTICS_DATA_DIR): Promise<string | undefined> {
+  const doc = await seatDoc(dataDir)
+  return doc && resolveFixed(rows, doc.sessionId, doc.conversationId).id
+}
+
+/** Does a session about to start take the seat over: a hand-off, reopen or account switch of its holder. */
+export async function takesFixedSeat(
+  rows: readonly TeamRow[],
+  of: { predecessorId?: string | undefined; resumeId?: string | undefined },
+  dataDir = AGENTISTICS_DATA_DIR,
+): Promise<boolean> {
+  const doc = await seatDoc(dataDir)
+  if (!doc) return false
+  if (of.resumeId && of.resumeId === doc.conversationId) return true
+  return !!of.predecessorId && currentLeaderId(rows, of.predecessorId) === resolveFixed(rows, doc.sessionId, doc.conversationId).id
+}
+
+/** A request of the fixed conversation that is not closed yet, as `/nay` lists it. */
+export interface NayRequest { id: string; workstream?: string; state: 'open' | 'returned'; at: string; text: string }
+
+/** What is stored, as stored: a file that cannot be read is said, never shown as an empty list. */
+async function fixedRequests(dataDir: string): Promise<Pick<NayFixedReply, 'requests' | 'requestsUnreadable'>> {
+  const stored = await readPersonRequests(dataDir)
+  if (stored.unreadable) return { requestsUnreadable: true }
+  const mine = stored.doc.requests.filter(r => r.fromRole === 'general' && (r.state === 'open' || r.state === 'returned'))
+  if (!mine.length) return {}
+  const names = await readWorkstreams(dataDir).then(r => new Map(r.doc.workstreams.map(w => [w.id, w.name])), () => new Map<string, string>())
+  return {
+    requests: mine.map(r => {
+      const workstream = r.workstreamId ? names.get(r.workstreamId) : undefined
+      return { id: r.id, ...(workstream ? { workstream } : {}), state: r.state as NayRequest['state'], at: r.createdAt, text: r.text }
+    }),
+  }
+}
+
 export type NayFixedError = 'busy' | 'read_only' | 'unreadable'
 
 export interface NayFixedReply {
@@ -62,6 +107,8 @@ export interface NayFixedReply {
   /** The spawn's own refusal code, passed through for the route's status. */
   code?: string
   harness?: string
+  requests?: NayRequest[]
+  requestsUnreadable?: true
 }
 
 const MESSAGES: Record<NayFixedError, { pt: string; en: string }> = {
@@ -94,7 +141,7 @@ export async function readNayFixed(lang: 'pt' | 'en', deps: Pick<NayFixedDeps, '
   if (doc.version > VERSION) return fail('read_only', lang)
   if (!doc.sessionId) return { ok: true }
   const { id, conversationId } = resolveFixed(await deps.rows(), doc.sessionId, doc.conversationId)
-  return { ok: true, id, ...(conversationId ? { conversationId } : {}) }
+  return { ok: true, id, ...(conversationId ? { conversationId } : {}), ...await fixedRequests(deps.dataDir ?? AGENTISTICS_DATA_DIR) }
 }
 
 /** An open in this process records its own result, and holds the lock `replaceFixedSession` would wait on. */

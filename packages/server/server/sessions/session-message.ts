@@ -377,7 +377,7 @@ async function deliverMessage(
 
 export function messageStatus(out: MessageReply): number {
   if (out.ok) return 200
-  if (out.code === 'unverified_sender' || out.code === 'wrong_direction' || out.code === 'not_from_person') return 403
+  if (out.code === 'unverified_sender' || out.code === 'wrong_direction' || out.code === 'not_from_person' || out.code === 'nay_without_mcp') return 403
   if (out.code === 'not_request_target' || out.code === 'not_the_origin') return 403
   if (out.code === 'unknown_request') return 404
   if (out.code === 'already_returned' || out.code === 'delivery_in_progress' || out.code === 'delivery_unverified') return 409

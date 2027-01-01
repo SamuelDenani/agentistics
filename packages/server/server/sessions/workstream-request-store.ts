@@ -21,7 +21,8 @@ export interface PersonRequest {
   note?: string
   /** Who sent it (managed id), the seat it sent it from, and its workstream. */
   from: string
-  fromRole: 'coordinator' | 'leader'
+  /** `general` is the fixed Nay conversation, above the coordinators. */
+  fromRole: 'general' | 'coordinator' | 'leader'
   workstreamId?: string
   to: string
   createdAt: string

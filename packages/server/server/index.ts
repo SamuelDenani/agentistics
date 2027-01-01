@@ -3671,7 +3671,9 @@ async function handleRequestInner(req: Request, server: Server<WSData>): Promise
           const { readNayFixed } = await import('./sessions/nay-fixed')
           const { readRegistry } = await import('./sessions/registry')
           const view = await readNayFixed(lang, { rows: readRegistry })
-          return json(view, view.ok ? 200 : view.error === 'read_only' ? 409 : 503)
+          const { nayRunsWithoutMcp } = await import('./sessions/nay-persona')
+          const blocked = nayRunsWithoutMcp(await readPreferences()) ? { handoffBlocked: 'mcp_off' } : {}
+          return json({ ...view, ...blocked }, view.ok ? 200 : view.error === 'read_only' ? 409 : 503)
         }
         // The create picker's choice, if any. Shape-checked by `planNayLaunch`; an absent body reads as
         // "use the Settings -> Chat defaults".
@@ -3688,7 +3690,7 @@ async function handleRequestInner(req: Request, server: Server<WSData>): Promise
         let out: Awaited<ReturnType<typeof startNaySession>> & { error?: string }
         if (fixedNay) {
           const { openNayFixed, defaultNayFixedDeps } = await import('./sessions/nay-fixed')
-          const start = () => startNaySession(lang, defaultNayDeps(PORT), request, { ...access, queue: false })
+          const start = () => startNaySession(lang, defaultNayDeps(PORT), request, { ...access, queue: false, nayFixed: true })
           out = await openNayFixed(lang, {
             fresh: body?.fresh === true, ...(typeof body?.current === 'string' ? { current: body.current } : {}),
           }, await defaultNayFixedDeps(lang, access, start)) as typeof out
@@ -3742,6 +3744,7 @@ async function handleRequestInner(req: Request, server: Server<WSData>): Promise
         const { markParentVerified, markCallerVerified } = await import('./sessions/session-roles')
         const { verifySessionIdentity } = await import('./sessions/session-identity')
         delete spawnBody.bookPassage // only the book host states a passage, never the wire
+        delete spawnBody.nayFixed // only `/api/fleet/nay/fixed` starts the fixed conversation
         await markParentVerified(spawnBody, verifySessionIdentity)
         // PLAN.ACCOUNTS D3: an agent is asking only when the body carries a VALID session proof.
         await markCallerVerified(spawnBody, verifySessionIdentity)
