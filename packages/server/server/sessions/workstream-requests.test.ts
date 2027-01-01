@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { composeQueuedBlock, createWorkstream, addLeader, promptOriginOf, setCoordinator, type ChatTurn, type SessionRole } from '@agentistics/core'
 import { isOwnerTurn } from './handoff-relay'
+import { resetLastMessages } from './last-message'
 import { ownerMessageRef, readConversation, referenceableTurns } from './person-messages'
 import { resetMessageRateLimit, sendSessionMessage, messageStatus, type MessageDeps, type MessageReply, type MessageRequest } from './session-message'
 import { listPersonMessages, type RequestDeps, type RequestRow } from './workstream-requests'
@@ -61,6 +62,9 @@ async function attempt(from: string | null, req: Partial<MessageRequest> & { to:
   return { code: out.ok ? 'delivered' : out.code, typed: sent.length, recorded: (await stored()).length - before }
 }
 const nothing = (code: string) => ({ code, typed: 0, recorded: 0 })
+
+// A delivery notes the target's last message in module state, which every test file in the run shares.
+afterEach(resetLastMessages)
 
 beforeEach(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'requests-'))
