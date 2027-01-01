@@ -2525,7 +2525,8 @@ export async function spawnManaged(req: {
   // driver, the flag off) is stopped and the start refused — the engine then keeps its private conversation.
   if (req.ownerSession && backend.isStructured?.(id) !== true) {
     await backend.kill(id).catch(() => {})
-    await abandon()
+    await kept.settle(false)
+    await removeSession(id).catch(() => {})
     return { ok: false, message: lang === 'pt' ? 'Este computador não abre esta sessão pelo protocolo estruturado do harness.' : 'This machine cannot open this session over the harness\'s structured protocol.' }
   }
   if (bornRole) await markRoleDelivered([planned.plan.conversationId, id], bornRole)

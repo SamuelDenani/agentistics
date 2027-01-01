@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { addLeader, createWorkstream, setCoordinator, type ChatTurn, type SessionRole } from '@agentistics/core'
 import { contextText } from './agentistics-context'
+import { resetLastMessages } from './last-message'
 import { resetMessageRateLimit, sendSessionMessage, type MessageDeps, type MessageReply, type MessageRequest } from './session-message'
 import { claimKeptResults } from './workstream-results'
 import { ownerMessageRef } from './person-messages'
@@ -77,6 +78,9 @@ function handOff(id: string, successor: string): void {
   rows.push({ id: successor, conversationId: `c-${successor}`, harness: 'claude', ...(old.parentSessionId ? { parentSessionId: old.parentSessionId } : {}) })
   roles[successor] = roles[id]!
 }
+
+// A delivery notes the target's last message in module state, which every test file in the run shares.
+afterEach(resetLastMessages)
 
 beforeEach(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'results-'))
