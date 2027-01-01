@@ -618,6 +618,10 @@
       "ident:AGENTISTICS_DATA_DIR",
       "ident:AGENTISTICS_DATA_DIR"
     ],
+    "server/server/sse.ts": [
+      "ident:AGENTISTICS_DATA_DIR",
+      "ident:AGENTISTICS_DATA_DIR"
+    ],
     "server/server/sessions/workstream-store.ts": [
       "ident:AGENTISTICS_DATA_DIR",
       "ident:AGENTISTICS_DATA_DIR",
