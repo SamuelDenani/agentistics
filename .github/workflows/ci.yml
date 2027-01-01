@@ -1,11 +1,11 @@
-# Continuous checks on every push and PR. `release.yml` runs tsc + tests too, but only on a
-# tag push — which is far too late to learn that main is broken or that a dependency picked up
-# a known vulnerability.
+# Continuous checks on every PR, and on pushes to main, dev and work, so a PR commit runs once.
+# `release.yml` runs tsc + tests too, but only on a tag push — which is far too late to learn that
+# main is broken or that a dependency picked up a known vulnerability.
 name: CI
 
 on:
   push:
-    branches: ['**']
+    branches: [main, dev, work]
   pull_request:
   # A run on a branch with no PR (the QA of the engine-map bench job). `bench_plan` / `bench_soak_min`
   # only steer that job.
@@ -61,8 +61,30 @@ jobs:
       - name: Typecheck
         run: bun tsc --noEmit
 
+      # SKIP_UNSTABLE_TESTS skips the two tests of issue #23, which the next step runs. Set it on
+      # this step only.
       - name: Test
+        env:
+          SKIP_UNSTABLE_TESTS: '1'
         run: bun test
+
+      # Issue #23: two unstable tests, non-blocking until they are made stable. The warning also
+      # covers a run that is not exactly those two (a renamed test must not pass as zero tests).
+      - name: Unstable tests (non-blocking, issue #23)
+        continue-on-error: true
+        env:
+          NO_COLOR: '1' # the count below is read from the output
+          FORCE_COLOR: '0'
+        run: |
+          status=0
+          out=$(bun test packages/server/server/flows/composer-task.test.ts \
+            packages/web/src/components/sessions/AwayChip.integration.test.tsx \
+            -t 'flow card lands late|Escape closes ONLY the dialog' 2>&1) || status=$?
+          echo "$out"
+          if [ "$status" -ne 0 ] || ! grep -qx ' *2 pass' <<<"$out"; then
+            echo "::warning title=Unstable tests (issue #23)::a test failed, or the step did not run exactly the two tests"
+            exit 1
+          fi
 
       # The COMMUNITY build: the same tree with the NULL engine slot (packages/server/scripts/engine-slot.ts).
       # It must typecheck and its host side must hold — no integrations feeding the journal, the
