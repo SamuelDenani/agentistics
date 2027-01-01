@@ -58,6 +58,11 @@ describe('claude 2.1.352', () => {
     for (const frame of [TRUST, PERMISSION, QUESTION, []]) expect(claudeInputBox(frame)).toBe(false)
   })
 
+  test('the older `>` glyph under a rule is an input box too, and a bare `>` line is not', () => {
+    expect(claudeInputBox([RULE, '> '])).toBe(true)
+    expect(claudeInputBox(['● said', '> '])).toBe(false)
+  })
+
   test('a dialog whose footer is reworded again is still never typed into', async () => {
     const reworded = TRUST.map(l => l.replace('enter to confirm · esc to cancel', 'press return to continue'))
     expect((await awaitTypablePane('claude', async () => reworded, { timeoutMs: 10, pollMs: 1 })).state).toBe('starting')

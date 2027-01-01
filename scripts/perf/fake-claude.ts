@@ -33,7 +33,9 @@ function write(type: 'user' | 'assistant', content: string) {
   appendFileSync(file, JSON.stringify({ ...base, type, uuid, parentUuid: parent, timestamp: new Date().toISOString(), message }) + '\n')
   parent = uuid
 }
-process.stdout.write('\x1b[1m✻ fake claude\x1b[0m ready\n> ')
+// The prompt under its rule, as claude draws it: the server types only into that input box.
+const PROMPT = `\n${'─'.repeat(40)}\n> `
+process.stdout.write(`\x1b[1m✻ fake claude\x1b[0m ready${PROMPT}`)
 let buf = ''
 process.stdin.setEncoding('utf8')
 process.stdin.on('data', async (chunk: string) => {
@@ -48,6 +50,6 @@ process.stdin.on('data', async (chunk: string) => {
     process.stdout.write('\n● ')
     for (const w of words) { process.stdout.write(`${w} `); await Bun.sleep(STREAM_MS / words.length) }
     write('assistant', `${words.join(' ')} writtenAt=${Date.now()}`)
-    process.stdout.write('\n> ')
+    process.stdout.write(PROMPT)
   }
 })

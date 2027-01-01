@@ -21,7 +21,7 @@ function fake(alive: boolean, typed: string[]): SessionBackend {
     id: 'tmux',
     unavailable: async () => null,
     list: async () => [{ id: ID, alive }],
-    capture: async () => ['● idle', '> '],
+    capture: async () => ['● idle', '─'.repeat(40), '❯ '],
     sendText: async (_id: string, line: string) => { typed.push(line); return true },
   } as unknown as SessionBackend
 }

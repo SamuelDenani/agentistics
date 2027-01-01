@@ -85,12 +85,12 @@ function hasInputSurface(frame: readonly string[]): boolean {
 const BOX_TOP = /^\s*─{3,}.*─\s*$/
 
 /**
- * claude's input box: its prompt glyph directly under a rule (2.1.352), or the older boxed `│ >`.
+ * claude's input box: its prompt glyph (`❯`, older `>`) directly under a rule, or the older boxed `│ >`.
  * A positive sign, because the dialog footers are reworded between releases and an unrecognised one
  * must still not be typed into. shortcut: a claude that redraws its box is refused until it is added here.
  */
 export function claudeInputBox(frame: readonly string[]): boolean {
-  return frame.some((line, i) => /^\s*│\s*>/.test(line) || (/^\s*[❯!#]/.test(line) && BOX_TOP.test(frame[i - 1] ?? '')))
+  return frame.some((line, i) => /^\s*│\s*>/.test(line) || (/^\s*[❯>!#]/.test(line) && BOX_TOP.test(frame[i - 1] ?? '')))
 }
 
 /**
