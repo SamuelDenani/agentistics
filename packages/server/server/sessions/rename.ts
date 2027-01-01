@@ -15,6 +15,7 @@
 import type { HarnessId } from '@agentistics/core'
 import type { CliStrings } from '../cli-i18n'
 import { rulesFor } from './attention-rules'
+import { awaitTypablePane } from './prompt-guard'
 import { planHarnessRename, renameSpecFor, type RenameSkipReason } from './rename-spec'
 import type { SessionBackend } from './types'
 
@@ -69,6 +70,7 @@ export async function renameInHarness(
   session: { id: string; harness: HarnessId },
   title: string,
   backend: SessionBackend,
+  wait?: Parameters<typeof awaitTypablePane>[2],
 ): Promise<HarnessRenameResult> {
   if (!renameSpecFor(session.harness)) return { kind: 'skipped', reason: 'unsupported' }
 
@@ -81,11 +83,13 @@ export async function renameInHarness(
   // skipped and said to be skipped.
   let dialogOpen = false
   if (running) {
-    const frame = await backend.capture(session.id, CAPTURE_LINES).catch(() => null)
-    if (frame === null) dialogOpen = true
+    // A leader is renamed right after its spawn: keys typed into a booting pane answer whatever it draws next.
+    const pane = await awaitTypablePane(session.harness, () => backend.capture(session.id, CAPTURE_LINES), wait).catch(() => null)
+    if (pane === null) dialogOpen = true
+    else if (pane.state === 'starting') return { kind: 'failed' }
     else {
       const rules = rulesFor(session.harness)
-      dialogOpen = rules ? rules.approval.some(re => re.test(frame.join('\n'))) : false
+      dialogOpen = pane.state === 'dialog' || (rules ? rules.approval.some(re => re.test(pane.frame.join('\n'))) : false)
     }
   }
 

@@ -3042,7 +3042,7 @@ export function SessionChat({ session, row, lang, act: actProp, onModel, onArtif
         <div style={{ maxWidth: 820, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
           {loading ? (
             <Loading pt={pt} />
-          ) : turns.length === 0 && live === null && echo.length === 0 ? (
+          ) : turns.length === 0 && live === null && echo.length === 0 && !blocked ? (
             <Muted text={pt ? 'Esta conversa ainda não tem mensagens — escreva a primeira abaixo.' : 'Waiting for the first message — write it below.'} />
           ) : null}
 

@@ -81,6 +81,18 @@ function hasInputSurface(frame: readonly string[]): boolean {
   })
 }
 
+/** A rule, possibly carrying the session's name (`─── demo coordinator ─`). */
+const BOX_TOP = /^\s*─{3,}.*─\s*$/
+
+/**
+ * claude's input box: its prompt glyph (`❯`, older `>`) directly under a rule, or the older boxed `│ >`.
+ * A positive sign, because the dialog footers are reworded between releases and an unrecognised one
+ * must still not be typed into. shortcut: a claude that redraws its box is refused until it is added here.
+ */
+export function claudeInputBox(frame: readonly string[]): boolean {
+  return frame.some((line, i) => /^\s*│\s*>/.test(line) || (/^\s*[❯>!#]/.test(line) && BOX_TOP.test(frame[i - 1] ?? '')))
+}
+
 /**
  * The harness is ready to receive the initial prompt: its input surface is drawn and it is not
  * sitting on a startup/approval dialog. PURE.
@@ -88,6 +100,11 @@ function hasInputSurface(frame: readonly string[]): boolean {
 export function promptSurfaceReady(frame: readonly string[], rules?: AttentionRules): boolean {
   if (rules && dialogPresent(frame, rules)) return false
   return hasInputSurface(frame)
+}
+
+/** The `type` fallback after the deadline: something is drawn, and it is not a dialog the keys would answer. PURE. */
+export function mayTypeAfterDeadline(frame: readonly string[], rules?: AttentionRules): boolean {
+  return frame.some(l => l.trim()) && !(rules && dialogPresent(frame, rules))
 }
 
 /** A turn is running — for a positional harness that means the prompt was already submitted. PURE. */
@@ -131,5 +148,7 @@ export function planPromptDelivery(o: {
   // submit mode: only where a working marker lets us verify the CLI did NOT auto-submit. Without one
   // (codex) we cannot tell submitted from idle, so we never force an Enter — see the header.
   if (!o.rules?.working) return { action: 'wait', readyStreak }
+  // The one such harness is claude, and the Enter goes only into its own input box.
+  if (!claudeInputBox(o.frame)) return { action: 'wait', readyStreak }
   return { action: 'submit', readyStreak }
 }

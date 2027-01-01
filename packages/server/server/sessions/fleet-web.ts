@@ -954,8 +954,9 @@ async function runFleetActionOnce(
       // the pane's write lock; past `PROMPT_ACK_MS` the keys are in flight, so the browser is told
       // the message was accepted and a LATE failure is raised as a notification instead.
       const delivery = host.promptSession(req.id, deliveredText, { ...access, ...(sameSessionOnly ? { sameSessionOnly: true } : {}) })
-      // Durable clients keep the record until the host ACK, even if HTTP disconnects meanwhile.
-      if (req.messageId) {
+      // Durable clients keep the record until the host ACK, even if HTTP disconnects meanwhile. A send from
+      // another session waits too: the sender repeats our answer to a person, so it is never "sent" early.
+      if (req.messageId || origin.from) {
         const out = await delivery
         if (out.ok) await record()
         return out.ok && ownerNote ? { ...out, message: ownerNote } : out

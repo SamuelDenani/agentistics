@@ -28,7 +28,7 @@ import { probeDependency } from './dependency-probe'
 import { sessionEnv } from './login-env'
 import { mergeConfigContent, prepareHarnessProviderEnv, providerHarnessOfArgv, withPlainProviderEnv, type ProviderEnvEngine } from './harness-provider-env'
 import { SPAWN_SPECS } from './spawn-spec'
-import { planPromptDelivery } from './initial-prompt'
+import { mayTypeAfterDeadline, planPromptDelivery } from './initial-prompt'
 import { frameChanged, needsSecondReturn } from './submit-check'
 import { planCodexSend } from './codex-send'
 import { writeToPane } from './pane-writer'
@@ -500,10 +500,12 @@ async function deliverInitialPrompt(id: string, d: BackendInitialPrompt): Promis
     await sleep(DELIVER_POLL_MS)
   }
   // Timed out. For a `type` harness, fall back to the old best-effort so a slow-but-eventually-up
-  // harness still gets its prompt (never worse than before). For `submit`, do nothing: the text is
+  // harness still gets its prompt — never into a dialog or a blank pane. For `submit`, do nothing: the text is
   // in the field, the CLI may still auto-submit, and a blind Enter now could land on a dialog we
   // never confirmed had cleared.
-  if (d.mode === 'type') await sendTextTo(id, d.text ?? '')
+  if (d.mode !== 'type') return
+  if (!mayTypeAfterDeadline(await captureFrame(id), d.rules)) throw new Error('the pane is blank or waiting on a dialog, so nothing was typed')
+  await sendTextTo(id, d.text ?? '')
 }
 
 let tmuxPresent: boolean | null = null

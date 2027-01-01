@@ -445,6 +445,19 @@ pre-filled text, but only after it has sat idle for a few polls without ever run
 DOES auto-submit is never double-submitted. It is never delivered into a dialog — launched in a
 folder it does not yet trust, claude opens with a trust prompt whose default is "No, exit", and a
 blind early Enter would select it and kill the session.
+The typed fallback that runs after the deadline skips a blank pane and a dialog too.
+
+**A later prompt waits for the input box as well** (`awaitTypablePane`, claude only). A session
+opened a moment ago has drawn nothing: keys sent then are buffered and answer whatever comes first,
+which in a new folder is the trust dialog. So a send (composer, CLI, another session, the leader's
+`/rename`) waits up to 15 s, refuses on a dialog with nothing typed, and counts a session that ends
+on those keys as NOT delivered. A session-to-session send answers only with the real outcome.
+Two things are not that: a line that ends the session by itself (`/exit`, `/quit`), and a tmux that
+cannot be read after the send — not knowing is never "the session closed", so a send that worked
+stays delivered and one that failed is reported as unconfirmed.
+
+claude's dialog footers change between releases (2.1.352 lowercased all of them), so a footer is not
+the only guard: claude is typed into only while its own input box is on screen (`claudeInputBox`).
 
 Codex's reasoning effort is a `-c key=value` configuration override rather than a flag; it is not
 wired up because the key could not be verified from the CLI itself, and agentop does not guess flags.

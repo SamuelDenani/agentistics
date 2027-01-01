@@ -181,7 +181,7 @@ import { answerFollowUp } from './sessions/answer-followup'
 import { liveTranscriptDeps, runTranscriptSearch } from './sessions/transcript-run'
 import { rulesFor } from './sessions/attention-rules'
 import { dialogOnScreen } from './sessions/attention'
-import { classifySendFailure, promptIsBlocked } from './sessions/prompt-guard'
+import { awaitTypablePane, closedAfterSend, classifySendFailure, endsSession, paneAlive, promptIsBlocked } from './sessions/prompt-guard'
 import { planCrashGroup, planFellOffer } from './sessions/crash-group'
 import { selectFell } from './sessions/fell-selection'
 import {
@@ -4869,10 +4869,11 @@ export function createControlHost(initialLang: CliLang, altScreen: Suspendable):
           : { ok: false, message: s.sessSendFailed(id) }
       }
 
-      const frame = await backend.capture(id, SEND_CAPTURE_LINES).catch(() => [] as string[])
-      if (promptIsBlocked(managed.harness, frame)) {
+      const pane = await awaitTypablePane(managed.harness, () => backend.capture(id, SEND_CAPTURE_LINES).catch(() => [] as string[]))
+      if (pane.state === 'dialog') {
         return { ok: false, message: managed.harness === 'codex' ? s.sessCodexBlocked : s.sessPromptBlocked, failure: 'prompt' as const }
       }
+      if (pane.state === 'starting') return { ok: false, message: s.sessStillStarting }
 
       // A context HELD at spawn (no invisible channel, no first message then) rides in front of the
       // first real prompt, once — never sent alone, where the assistant would answer it.
@@ -4886,6 +4887,11 @@ export function createControlHost(initialLang: CliLang, altScreen: Suspendable):
           ? backend.sendTextReliable(id, out, managed.harness)
           : backend.sendText(id, out)
       })
+      const stillAlive = () => paneAlive(() => backend.list(), id)
+      // Typed is not taken: a session that ends on these keys received nothing.
+      if (sent && !endsSession(managed.harness, typed) && await closedAfterSend(stillAlive, Date.parse(managed.createdAt))) {
+        return { ok: false, message: s.sessEndedOnSend, failure: 'ended' as const }
+      }
       if (sent) {
         const switched = modelCommandOf(managed.harness, typed)
         if (switched) await recordSwitchedModel(id, switched)
@@ -4895,8 +4901,7 @@ export function createControlHost(initialLang: CliLang, altScreen: Suspendable):
       // A pane can change between the guard above and the actual write. Read it once more so a
       // startup/daemon prompt is explained as a question, while a dead pane gets the reopen path.
       const after = await backend.capture(id, SEND_CAPTURE_LINES).catch(() => [] as string[])
-      const aliveAfter = (await backend.list().catch(() => [])).some(b => b.id === id && b.alive)
-      const failure = classifySendFailure(managed.harness, after, aliveAfter)
+      const failure = classifySendFailure(managed.harness, after, await stillAlive() ?? true)
       if (failure === 'prompt') return { ok: false, message: managed.harness === 'codex' ? s.sessCodexBlocked : s.sessPromptBlocked, failure }
       // `ended` only for a pane that is gone: a live one that did not take the keys is unconfirmed.
       return failure === 'unconfirmed'

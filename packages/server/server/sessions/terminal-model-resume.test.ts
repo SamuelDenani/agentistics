@@ -62,7 +62,7 @@ async function running(lines: string[] = []) {
     id: 'tmux', unavailable: async () => undefined,
     spawn: async (r: BackendSpawn) => { spawned.push(r); alive.add(r.id) },
     list: async () => [...alive].map(id => ({ id, alive: true, attached: false, createdMs: 1, lastActivityMs: 1 })),
-    capture: async () => [], kill: async (id: string) => alive.delete(id),
+    capture: async () => ['─'.repeat(40), '❯ ', '─'.repeat(40)], kill: async (id: string) => alive.delete(id),
     sendText: async (_id: string, text: string) => { sent.push(text); return true },
     attachCommand: () => [], detachHint: async () => 'test',
   } as unknown as SessionBackend)

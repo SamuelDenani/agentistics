@@ -184,7 +184,7 @@ const MESSAGES: Record<string, string> = {
   self: 'A session cannot message itself.',
   rate_limited: 'Too many messages to this session; wait a couple of seconds.',
   not_delivered: 'The message could not be delivered.',
-  target_blocked: 'The target is waiting on an approval prompt on its screen, so the message was NOT delivered — send it again once the prompt is answered.',
+  target_blocked: 'The target is waiting for a person to answer a dialog on its screen (folder trust, permission or a question), so nothing was typed and the message was NOT delivered. Tell the person to answer it in that session\'s page, then send the same message again; nothing was kept, so it will not be duplicated.',
   not_confirmed: 'The target is running but did not confirm it took the message; it may or may not have arrived — check before sending it again.',
 }
 
