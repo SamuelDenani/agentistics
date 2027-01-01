@@ -54,7 +54,7 @@ afterAll(async () => {
 type Act = (req: { action: string; text?: string; choice?: number }) => Promise<{ ok: boolean; message: string; failure?: 'prompt' }>
 
 let n = 0
-function open(send: Act) {
+function open(send: Act, lang: 'pt' | 'en' = 'en') {
   const id = `q${++n}`
   const session = {
     id, title: 't', harness: 'opencode', cwd: '/w', project: 'w', state: 'working', stateLabel: 'working', actionable: true, attached: false,
@@ -81,7 +81,7 @@ function open(send: Act) {
     } as unknown as FleetRow
     await act(async () => {
       root!.render(createElement(MemoryRouter, null, createElement(SessionChat, {
-        session, row, lang: 'en', act: send as never, onOpenTerminal: () => {},
+        session, row, lang, act: send as never, onOpenTerminal: () => {},
       })))
     })
     await act(async () => { await new Promise(r => setTimeout(r, 20)) })
@@ -102,6 +102,20 @@ async function typeAndSend(text: string) {
 }
 
 const notRead = () => /not read yet|reads this when its turn ends/.test(document.body.textContent ?? '')
+
+describe('a session stopped on a question before its first message', () => {
+  for (const [lang, waits, empty] of [
+    ['en', /This session is asking/i, /Waiting for the first message/],
+    ['pt', /Esta sessão está perguntando/, /ainda não tem mensagens/],
+  ] as const) {
+    test(`${lang}: says it waits for an answer, not for a first message`, async () => {
+      const draw = open(async () => ({ ok: true, message: 'answered' }), lang)
+      await draw({ question: 'Do you trust this folder?' })
+      expect(document.body.textContent).toMatch(waits)
+      expect(document.body.textContent).not.toMatch(empty)
+    })
+  }
+})
 
 describe('a free-text answer typed for the question card', () => {
   for (const steps of [1, 2]) {
