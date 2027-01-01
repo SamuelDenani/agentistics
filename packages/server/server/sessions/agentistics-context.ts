@@ -112,6 +112,8 @@ const TOOL_GROUPS = {
   ],
   Sessions: ['agentistics_sessions', 'agentistics_session_groups', 'agentistics_session_group_create', 'agentistics_session_group_edit', 'agentistics_session_notify', 'agentistics_session_message', 'agentistics_chat_image', 'agentistics_session_role', 'agentistics_session_leads', 'agentistics_session_away', 'agentistics_session_hold', 'agentistics_session_switch_account', 'agentistics_checkin_report'],
   Metrics: ['agentistics_live_delivery', 'agentistics_delivery_calendar', 'agentistics_benchmark_observed', 'agentistics_summary', 'agentistics_costs', 'agentistics_projects', 'agentistics_repos', 'agentistics_harnesses', 'agentistics_harness_models', 'agentistics_plan_limits', 'agentistics_tags', 'agentistics_tag_detail', 'agentistics_flow_run', 'agentistics_flow_status', 'agentistics_wait', 'agentistics_nay_call'],
+  // Workstreams: read and the coordinator's own edit — not listed in the briefing, which stays as it was.
+  Workstreams: ['agentistics_workstreams', 'agentistics_workstream_edit'],
   // COFRE.DESBLOQUEIO: how the vault is protected (never what it holds) — read-only, not listed in the briefing.
   Vault: ['agentistics_vault_status'],
   // V1V.7 E12: remote-access devices (list, revoke, the comparison's begin/reveal/cancel) — a person's setup, not

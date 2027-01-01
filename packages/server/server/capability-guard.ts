@@ -177,6 +177,8 @@ const PREFIXES: ReadonlyArray<readonly [string, keyof Capabilities]> = [
   ['/api/session-notify', 'localShell'],
   ['/api/session-message', 'localShell'],
   ['/api/session-roles', 'localShell'],
+  // Workstreams name sessions of this machine and carry the instructions a coordinator is started with.
+  ['/api/workstreams', 'localShell'],
   ['/api/session-leads', 'localShell'],
   ['/api/session-team', 'localShell'],
   ['/api/away', 'localShell'],

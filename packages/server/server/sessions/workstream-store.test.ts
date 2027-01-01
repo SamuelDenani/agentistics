@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { archiveWorkstream, createWorkstream, editWorkstream } from '@agentistics/core'
 import { lockFile } from './file-lock'
-import { WORKSTREAMS_FILE, mutateWorkstreams, newWorkstreamId, readWorkstreams } from './workstream-store'
+import { WORKSTREAMS_FILE, claimCoordinator, mutateWorkstreams, newWorkstreamId, readWorkstreams } from './workstream-store'
 
 const NOW = '2026-01-01T00:00:00.000Z'
 let dir: string
@@ -90,4 +90,13 @@ describe('workstream store', () => {
     expect(await readFile(file, 'utf-8')).toBe(text)
     expect(await readdir(dir)).toEqual([WORKSTREAMS_FILE])
   })
+})
+
+test('an archived workstream cannot be claimed, even after the gate let the spawn through', async () => {
+  const made = await create('gone')
+  if (!made.ok) throw new Error('setup')
+  await mutateWorkstreams(doc => archiveWorkstream(doc, made.workstream.id, NOW), dir)
+  const claim = await claimCoordinator(made.workstream.id, 'agentop-late', { list: async () => [] } as never, dir)
+  expect(claim.ok).toBe(false)
+  expect((await readWorkstreams(dir)).doc.workstreams[0]!.coordinatorSessionId).toBeUndefined()
 })

@@ -23,6 +23,7 @@ export const TEXT_VALUE_FLAGS: ReadonlySet<string> = new Set([
   '-p', '--prompt', '--text', '--reason', '--note', '--name', '--label', '--message', '-m', '--detail', '--findings',
   '--comment', '--description', '--title', '--mode', '--model', '--effort', '--cwd', '--task', '--folder',
   '--handoff-file', '--pedido', '--account', '--role', '--workstream', '--notify', '--session', '--attempt',
+  '--subject', '--instructions',
 ])
 
 const MORE = '\nRun `agentop --help` for every command.'
@@ -38,6 +39,9 @@ export const COMMAND_USAGE: Readonly<Record<string, string>> = {
   agentop task subtask dismiss <task> <subtask> [--owner]   dismiss a placeholder the guard sweep restored
   agentop task refile [--apply] [--json]              file workers on the piece they reported on (dry run without --apply)
   agentop task evidence …  |  agentop task stage …    the delivery verbs (their own --help lists them)${MORE}`,
+  workstream: `Usage:
+  agentop workstream [ls] [--all] | show <ref> | new "<name>" | edit <ref> | archive <ref> | restore <ref>   (--json)
+  Fields: --subject, --instructions, --repo (repeats), and --name on edit.${MORE}`,
   session: `Usage:
   agentop session <harness> [-p "<prompt>"] [--bg] [--model M] [--effort E] [--cwd D] [--name N] [--task T]
                             [--role leader|worker|coordinator] [--workstream W]   a coordinator needs a workstream
