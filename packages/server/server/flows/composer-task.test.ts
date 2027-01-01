@@ -273,7 +273,8 @@ test('concurrent sends (3 at once, then the same text twice) each register exact
   expect(subs).toHaveLength(5)
 })
 
-test('a failed registration whose flow card lands late leaves zero cards of its own and never touches a foreign one', async () => {
+// Unstable (issue #23): CI sets SKIP_UNSTABLE_TESTS in the blocking step and runs this in a non-blocking one.
+test.skipIf(process.env.SKIP_UNSTABLE_TESTS === '1')('a failed registration whose flow card lands late leaves zero cards of its own and never touches a foreign one', async () => {
   const x = await asyncEngineWorld(60, false)
   const alien = { id: 's-alien', taskId: 't1', title: 'Parallel work', status: 'todo' as const, done: false, createdAt: '2026-11-09T12:00:00.000Z', updatedAt: '2026-11-09T12:00:00.000Z' }
   await x.store.upsertSubtask(alien, unattributedContext())

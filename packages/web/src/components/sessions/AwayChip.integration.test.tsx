@@ -127,7 +127,8 @@ describe.each([['desktop', 1280], ['mobile', 390]])('away dialog from the real â
 })
 
 describe('mobile: the away dialog inside the real session Drawer', () => {
-  test('Escape closes ONLY the dialog; the drawer stays and the menu row gets the focus back', async () => {
+  // Unstable (issue #23): CI sets SKIP_UNSTABLE_TESTS in the blocking step and runs this in a non-blocking one.
+  test.skipIf(process.env.SKIP_UNSTABLE_TESTS === '1')('Escape closes ONLY the dialog; the drawer stays and the menu row gets the focus back', async () => {
     const { Drawer } = await import('../../components/Drawer')
     let drawerClosed = 0
     mount(createElement(Drawer, { open: true, title: 'menu', side: 'left', onClose: () => { drawerClosed++ }, children: createElement('div', null,
