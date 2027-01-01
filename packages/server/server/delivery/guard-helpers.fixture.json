@@ -995,6 +995,12 @@
   "server/server/sessions/workstream-store.ts": [
     "raw-writer-helper"
   ],
+  "web/src/lib/workstreams.ts": [
+    "raw-writer-helper"
+  ],
+  "web/src/pages/leadership/ChannelsPage.tsx": [
+    "raw-writer-helper"
+  ],
   "server/server/sessions/cli-workstream.ts": [
     "raw-writer-helper"
   ],

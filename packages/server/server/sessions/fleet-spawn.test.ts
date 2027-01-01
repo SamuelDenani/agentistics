@@ -300,3 +300,18 @@ describe('planFleetSpawn — the account (PLAN.ACCOUNTS D3)', () => {
       .toMatchObject({ ok: false, reason: 'cwd_relative' })
   })
 })
+
+describe('a coordinator request', () => {
+  const harnesses = [{ id: 'claude', supportsModel: true, efforts: [] }]
+  const plan = (extra: Record<string, unknown>) => {
+    const d = planFleetSpawn({ harness: 'claude', cwd: '/tmp/x', ...extra }, harnesses)
+    if (!d.ok) throw new Error(d.reason)
+    return d.plan
+  }
+  it('carries the role and the workstream; a workstream alone or another role changes nothing', () => {
+    expect(plan({ role: 'coordinator', workstream: 'w-1', label: 'Leader: x' })).toMatchObject({ role: 'coordinator', workstream: 'w-1' })
+    expect(plan({ role: 'coordinator' }).workstream).toBeUndefined()
+    expect(plan({ workstream: 'w-1' }).workstream).toBeUndefined()
+    expect(plan({ role: 'worker' }).role).toBeUndefined()
+  })
+})

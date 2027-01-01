@@ -179,6 +179,7 @@ export function Drawer({ open, title, onClose, children, footer, dirty = false, 
               style={{
                 border: 'none', background: 'transparent', color: 'var(--text-tertiary)',
                 cursor: 'pointer', display: 'inline-flex', padding: 4,
+                ...(isMobile ? { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', flexShrink: 0, margin: '-10px -10px -10px 0' } : {}),
               }}
               aria-label="Close"
             >

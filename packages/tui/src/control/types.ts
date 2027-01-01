@@ -2018,6 +2018,8 @@ export interface SpawnSessionRequest {
   bookPassage?: boolean
   /** Explicit briefing role for CLI/web callers. */
   role?: SessionRole
+  /** The workstream (id or name) a new coordinator is started for. */
+  workstream?: string
   /** Per-session autonomous mode: on, off, or inherit a verified away parent's (absent = inherit). */
   away?: boolean | 'inherit'
   prompt?: string
