@@ -1601,6 +1601,8 @@ export interface FleetSpawnResponse {
   action?: { kind: 'update-harness'; harness: string; need: string } | { kind: 'connect-provider'; harness: string }
   /** RES.1 — refused by the memory gate and queued; it starts by itself when room frees. */
   queued?: { id: string; position: number }
+  /** See `SpawnSessionResult.launchNotices`. */
+  launchNotices?: SpawnSessionResult['launchNotices']
   /** The id of the session that was started, so the caller can attach to the very one it created. */
   id?: string
   /**
@@ -1745,6 +1747,7 @@ export function spawnResponse(out: SpawnSessionResult, lang: CliLang): FleetSpaw
     ...(out.accountRefusal ? { code: out.accountRefusal } : {}),
     ...(out.overridden ? { overridden: true as const, note: out.note } : {}),
     ...(out.queued ? { queued: out.queued } : {}),
+    ...(out.launchNotices ? { launchNotices: out.launchNotices } : {}),
     // What the surface can OFFER next (the harness's own version refused the start: update it in one click).
     ...(!out.ok && out.action ? { action: out.action } : {}),
   }

@@ -119,3 +119,25 @@ to be the person's.
 
 Edit the global one in Settings → Sessions → Flow policy, or with
 [`agentop flow-policy`](cli.md#flow-policy), which also edits a workstream's.
+
+### Models per level
+
+A new session takes its model and effort from the level of its role: a coordinator from `coordinator`,
+a leader from `lead`, a worker from `worker`. A session with no role takes nothing, and `director` is
+stored but no role uses it yet. It applies to `agentop session` start and batch, to the web and to a
+hand-off. A reopen, a resume, a fork and an account switch keep what the session had.
+
+The workstream whose policy applies is the one the session is born into, or else the one of the
+nearest session above it (the parent, the predecessor of a hand-off).
+
+Order: what the command states, then what a hand-off inherits, then the policy, then the CLI default.
+The pure rule is `launchForLevel` (`packages/core/src/flowPolicy.ts`).
+
+- The policy never changes the harness: a choice that names another assistant is not applied.
+- An effort configured with a model goes only with that model.
+- A configured value the CLI cannot take starts the session on the CLI default. What was configured,
+  the layer and what was used are said on the command line (and as `launchNotices` in `--json` and in
+  the web answer), in the language in use. "Not offered" is judged by the CLI's own model list only: with no such list the model
+  is passed through. Claude's aliases are always accepted.
+- A model the command states is not checked here; it behaves as before.
+- A policy that cannot be read never stops a start.

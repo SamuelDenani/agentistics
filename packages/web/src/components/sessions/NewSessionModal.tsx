@@ -792,7 +792,7 @@ export function NewSessionModal({
           ...(force ? { force: true as const } : {}),
         }),
       })
-      const json = await res.json() as { ok: boolean; message: string; id?: string; queued?: { id: string; position: number }; action?: { kind: string; harness: string } }
+      const json = await res.json() as { ok: boolean; message: string; id?: string; queued?: { id: string; position: number }; action?: { kind: string; harness: string }; launchNotices?: { message: string }[] }
       setUpdateOffer(!json.ok && json.action?.kind === 'update-harness' ? json.action.harness : null)
       setProviderOffer(!json.ok && json.action?.kind === 'connect-provider' && isProviderHarness(json.action.harness) ? json.action.harness as HpHarness : null)
       if (json.ok) {
@@ -802,6 +802,7 @@ export function NewSessionModal({
         remember()
         const note = forcedNote(json)
         if (note) pushNotification({ type: 'success', code: 'sessions.forced_start', meta: { note } })
+        if (json.launchNotices?.length) pushNotification({ type: 'warning', code: 'sessions.launch_policy', meta: { note: json.launchNotices.map(n => n.message).join(' ') } })
         // Still `busy` — the button keeps saying it is working, because it is.
         if (json.id) await waitForRow(json.id)
 
