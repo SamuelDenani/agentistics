@@ -151,6 +151,9 @@ Every refusal delivers and records nothing:
 
 ### Results
 
+A question about a request is answered with a message that wakes its target (`question`, or `request`
+from the Nay seat), never a `notice`, which waits queued.
+
 A final handback that carries `requestId` answers that request
 (`server/sessions/workstream-results.ts`). The request moves `open` -> `returned` -> `closed`, and only
 its current target or that session's successor may move it.
@@ -179,7 +182,7 @@ its current target or that session's successor may move it.
 
 | Code | When |
 |---|---|
-| `request_id_without_handback` | `requestId` on another kind |
+| `request_id_without_handback` | `requestId` on another kind: send that message without it |
 | `unknown_request` | no such request |
 | `not_request_target` | the caller is not the session it was delivered to, nor its successor |
 | `not_the_origin` | `to` does not name the sender of the request |

@@ -189,7 +189,7 @@ const quote = (text: string): string => text.split('\n').map(line => `> ${line}`
  */
 export function requestBody(r: PersonRequest): string {
   return [
-    `Request ${r.id}, reference ${r.ref}. When the work is finished, send your final handback to session ${r.from} with requestId "${r.id}".`,
+    `Request ${r.id}, reference ${r.ref}. When the work is finished, send your final handback to session ${r.from} with requestId "${r.id}". Any other message about it (question, block, notice) goes without requestId.`,
     `The person's words, checked by agentistics against the conversation they were written in (${r.at}):`,
     quote(r.text),
     `End of the person's words.`,

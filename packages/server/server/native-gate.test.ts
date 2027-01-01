@@ -43,3 +43,9 @@ describe('RE-QA r7 F1c: the HOST routes that serve native sessions are gated too
     }
   })
 })
+
+test('flows off: a refused wait names what to do instead', async () => {
+  const { flowsOffSentence } = await import('./native-gate')
+  expect(flowsOffSentence('/api/flows/wait')).toContain('end your turn')
+  expect(flowsOffSentence('/api/flows/run')).toBe('experimental desligado: AGENTISTICS_FLOWS')
+})

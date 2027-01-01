@@ -75,11 +75,23 @@ describe('coordinator', () => {
     expect(missingCoordinatorItems(roleChangeNote('coordinator'))).toEqual([])
     expect(missingLeaderItems(roleBrief('coordinator'))).toHaveLength(LEADER_RULE_ITEMS.length)
     // Pinned: dropping a rule from the list would otherwise keep every delivery check green.
-    expect(COORDINATOR_RULE_ITEMS.map(i => i.id)).toEqual(['one-leader', 'no-implement', 'no-subagent', 'approve-spec', 'approval-author', 'handback'])
+    expect(COORDINATOR_RULE_ITEMS.map(i => i.id)).toEqual(['one-leader', 'no-implement', 'no-subagent', 'answer-wakes', 'approve-spec', 'approval-author', 'handback'])
     for (const i of COORDINATOR_RULE_ITEMS) expect(i.text).not.toMatch(/["\n]/)
   })
   test('wears no title prefix and loses a leader one', () => {
     expect(titleForRole('[ LÍDER ] - Motor', 'coordinator', 'pt')).toBe('Motor')
     expect(titleForRole('Motor', 'coordinator', 'en')).toBe('Motor')
+  })
+})
+
+describe('the role rules cover what real sessions got wrong', () => {
+  test('the coordinator answers a question with a message that wakes, never a notice', async () => {
+    const { coordinatorRulesText } = await import('./sessionRole')
+    expect(coordinatorRulesText()).toContain('never kind notice')
+  })
+  test('the leader opens a worker in a worktree, never in the main checkout', async () => {
+    const { leaderRulesText } = await import('./sessionRole')
+    expect(leaderRulesText()).toContain('git worktree add')
+    expect(leaderRulesText()).toContain('never in the main checkout')
   })
 })
