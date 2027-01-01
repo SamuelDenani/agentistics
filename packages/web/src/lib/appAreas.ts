@@ -61,6 +61,7 @@ const BASE_AREAS: readonly Area[] = [
     { id: 'checkins', path: '/leadership/checkins', labelPt: 'Check-ins', labelEn: 'Check-ins' },
     { id: 'handoffs', path: '/leadership/handoffs', labelPt: 'Passagens', labelEn: 'Hand-offs' },
     { id: 'away', path: '/leadership/away', labelPt: 'Modo autônomo', labelEn: 'Autonomous mode' },
+    { id: 'channels', path: '/leadership/channels', labelPt: 'Canais', labelEn: 'Channels' },
   ] },
   { id: 'tasks', icon: 'clipboard', labelPt: 'Agentask', labelEn: 'Agentask', pages: [
     { id: 'board', path: '/tasks/board', also: ['/tasks'], labelPt: 'Quadro', labelEn: 'Board' },

@@ -5,7 +5,7 @@ import { spawn } from 'child_process'
 import { watch as fsWatch, statSync } from 'fs'
 import { watchedEvent, WATCH_DEPTH } from './watch-filter'
 import chokidar from 'chokidar'
-import { SESSION_META_DIR, PROJECTS_DIR, STATS_CACHE_FILE, PORT, CODEX_SESSIONS_DIR, GEMINI_DIR, COPILOT_DIR, ANTIGRAVITY_BRAIN_DIR, ANTIGRAVITY_CONVERSATIONS_DIR, KIMI_DIR, OPENCODE_DB_PATH, HERMES_DIR, HERMES_DB_PATH } from './config'
+import { SESSION_META_DIR, PROJECTS_DIR, STATS_CACHE_FILE, PORT, AGENTISTICS_DATA_DIR, CODEX_SESSIONS_DIR, GEMINI_DIR, COPILOT_DIR, ANTIGRAVITY_BRAIN_DIR, ANTIGRAVITY_CONVERSATIONS_DIR, KIMI_DIR, OPENCODE_DB_PATH, HERMES_DIR, HERMES_DB_PATH } from './config'
 import { featureOn, HARNESS_ORDER, type HarnessId } from '@agentistics/core'
 import { harnessOfPath, noteTranscriptActivity } from './sessions/transcript-activity'
 import { dataDirty, invalidateCache, markDataDirty, noteDataChange, rebuildNow, useWatcherDrivenRefresh } from './data'
@@ -14,6 +14,7 @@ import { MAX_PRESSURE_DEFER_MS, deferRebuildForPressure } from './resources/rebu
 import { rebuildRoute, UNWATCHED_DEBOUNCE_MS, UNWATCHED_LOAD_FACTOR, UNWATCHED_MAX_GAP_MS, UNWATCHED_MIN_GAP_MS } from './sse-route'
 import { mirrorFile } from './archive'
 import { onBookWrite } from './sessions/task-store'
+import { WORKSTREAMS_FILE } from './sessions/workstream-store'
 import { harnessEnabled } from './adapters/types'
 import { LATE_WATCH_INTERVAL_MS, planLateWatches, type WatchWant } from './watch-plan'
 import { addStoredNotification } from './notifications-store'
@@ -243,6 +244,8 @@ export async function setupFileWatcher(opts: { lateIntervalMs?: number } = {}) {
     console.log(`[watcher] Watching ${dir}`)
   }
 
+  watchWorkstreams()
+
   // Claude core paths
   // The session DIRECTORIES natively; the single stats file stays on chokidar, which survives the
   // file being replaced by a rename.
@@ -394,6 +397,23 @@ export function broadcastSessionGroupsChanged(): void {
   for (const ctrl of [...sseClients]) {
     try { ctrl.enqueue(payload) } catch { sseClients.delete(ctrl) }
   }
+}
+
+/**
+ * `workstreams.json` changed, by any process (CLI, MCP, a spawn): an EMPTY signal — the browser re-reads
+ * `GET /api/workstreams`. chokidar, not `fs.watch`: every write renames a new file over the old one.
+ */
+export function watchWorkstreams(dir = AGENTISTICS_DATA_DIR): () => Promise<void> {
+  const payload = sseEncoder.encode('event: workstreams\ndata: {}\n\n')
+  const file = join(dir, WORKSTREAMS_FILE)
+  const watcher = chokidar.watch(file, { persistent: true, ignoreInitial: true })
+  watcher.on('all', () => {
+    for (const ctrl of [...sseClients]) {
+      try { ctrl.enqueue(payload) } catch { sseClients.delete(ctrl) }
+    }
+  })
+  watcher.on('error', (err: unknown) => console.warn(`[watcher] Could not watch ${file}:`, String(err)))
+  return () => watcher.close()
 }
 
 /** Autonomous mode changed (`server/away.ts`): an EMPTY signal — the browser re-reads `GET /api/away`. */

@@ -228,6 +228,8 @@ export interface NewSessionModalProps {
    * without the delivery it belongs to.
    */
   initialSubtaskId?: string
+  /** Start the coordinator of this workstream: the role and the workstream are filled in and not editable. */
+  initialCoordinator?: { workstream: string; name: string }
 }
 
 /** The one-line form of `NO_QUESTIONS_WARNING` for this screen's notice (the full sentence stays in the chat's confirm). */
@@ -237,7 +239,7 @@ const NO_QUESTIONS_SHORT = {
 } as const
 
 export function NewSessionModal({
-  lang, onClose: closeProp, onStarted: startedProp, initialTask, initialTaskId, initialSubtaskId, initialPreset,
+  lang, onClose: closeProp, onStarted: startedProp, initialTask, initialTaskId, initialSubtaskId, initialPreset, initialCoordinator,
 }: NewSessionModalProps) {
   const pt = lang === 'pt'
   const [runOn, setRunOn] = useState(false)
@@ -259,7 +261,7 @@ export function NewSessionModal({
   const planSnap = usePlanLimits()
   // The wizard survives a layout swap (desktop list <-> mobile list) — see `newSessionWizardStore`.
   // Only the plain "+ new" wizard persists; one opened from a preset or a task carries its own seed.
-  const persists = !initialPreset && !initialTask && !initialTaskId
+  const persists = !initialPreset && !initialTask && !initialTaskId && !initialCoordinator
   const restored = useRef(persists ? readWizardSnapshot() : null).current
   const ended = useRef(false)
   const onClose = () => { ended.current = true; clearWizard(); closeProp() }
@@ -280,7 +282,7 @@ export function NewSessionModal({
   const [providerOpen, setProviderOpen] = useState(false)
   const nativeOptions = useNativeProviders(nativeRuntime === true, nativeProvider, lang)
   const harnesses = useMemo(
-    () => withNativeHarness(fleetHarnesses, nativeRuntime === true, nativeOptions.models),
+    () => withNativeHarness(fleetHarnesses, nativeRuntime === true && !initialCoordinator, nativeOptions.models),
     [fleetHarnesses, nativeRuntime, nativeOptions.models],
   )
   const pickerHarnesses = useMemo(() => withMissingHarnesses(harnesses, chatHarnesses), [harnesses, chatHarnesses])
@@ -355,7 +357,7 @@ export function NewSessionModal({
   const [awayOn, setAwayOn] = useState(false)
   const awayGlobal = useAway()
   const [prompt, setPrompt] = useState(restored?.prompt ?? initialPreset?.prompt ?? '')
-  const [label, setLabel] = useState(restored?.label ?? initialPreset?.label ?? '')
+  const [label, setLabel] = useState(restored?.label ?? initialPreset?.label ?? initialCoordinator?.name ?? '')
 
   /**
    * The delivery this session probably belongs to, from the folder that is selected RIGHT NOW.
@@ -784,6 +786,7 @@ export function NewSessionModal({
           ...(promptWithAttachments ? { prompt: promptWithAttachments } : {}),
           // Never empty: what the pencil says, else what the message says (`sessionTitle.ts`).
           label: title,
+          ...(initialCoordinator ? { role: 'coordinator' as const, workstream: initialCoordinator.workstream } : {}),
           // Only when the person picked one of the assistant's accounts; absent = the router decides.
           ...(accountId ? { account: accountId } : {}),
           ...(force ? { force: true as const } : {}),
@@ -946,7 +949,7 @@ export function NewSessionModal({
               </button>
             </>)}
           </div>
-          {runOnMachines && <Button onClick={() => setRunOn(true)}>{pt ? 'Rodar em…' : 'Run on…'}</Button>}
+          {runOnMachines && !initialCoordinator && <Button onClick={() => setRunOn(true)}>{pt ? 'Rodar em…' : 'Run on…'}</Button>}
           <button
             onClick={requestClose}
             aria-label={pt ? 'Fechar' : 'Close'}
@@ -1054,6 +1057,10 @@ export function NewSessionModal({
             {dictation.heard && <div style={{ marginTop: 6, fontSize: 12, color: 'var(--text-tertiary)', fontStyle: 'italic' }}>{dictation.heard}</div>}
             {dictation.error && <div role="status" style={{ marginTop: 6, fontSize: 11.5, color: 'var(--text-tertiary)' }}>{dictation.error}</div>}
           </div>
+
+          {initialCoordinator && <p style={{ margin: 0, fontSize: 12.5, color: 'var(--text-secondary)', overflowWrap: 'anywhere' }}>
+            {pt ? `Coordenador do canal ${initialCoordinator.name}.` : `Coordinator of the ${initialCoordinator.name} channel.`}
+          </p>}
 
           {/* ONE ROW OF CHIPS, already chosen. Wraps on a desktop; stacks on a phone, 44px each. */}
           <div data-chip-row style={isMobile
@@ -1263,12 +1270,12 @@ export function NewSessionModal({
                 {moreOpen ? <ChevronDown size={14} style={{ color: 'var(--text-tertiary)' }} /> : <ChevronRight size={14} style={{ color: 'var(--text-tertiary)' }} />}
                 <span style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--text-secondary)' }}>{pt ? 'Mais opções' : 'More options'}</span>
                 <span style={{ fontSize: 12, color: 'var(--text-tertiary)' }}>
-                  · {isNative ? (pt ? 'tipo da sessão' : 'session type') : (pt ? 'tipo da sessão, modo autônomo' : 'session type, autonomous mode')}
+                  · {initialCoordinator ? (pt ? 'modo autônomo' : 'autonomous mode') : isNative ? (pt ? 'tipo da sessão' : 'session type') : (pt ? 'tipo da sessão, modo autônomo' : 'session type, autonomous mode')}
                 </span>
               </button>
               {moreOpen && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginTop: 10, padding: 12, border: '1px solid var(--border-subtle)', borderRadius: 12 }}>
-                  <Field label={pt ? 'Tipo da sessão' : 'Session type'} hint={pt
+                  {!initialCoordinator && <Field label={pt ? 'Tipo da sessão' : 'Session type'} hint={pt
                     ? 'Líder coordena e workers executam. Automático deixa o sistema decidir.'
                     : 'Leaders coordinate and workers execute. Automatic lets the system decide.'}>
                     <PillPicker
@@ -1280,7 +1287,7 @@ export function NewSessionModal({
                       value={sessionRole}
                       onPick={v => { setSessionRoleChoice(v as SessionRole | ''); setDirty(true) }}
                     />
-                  </Field>
+                  </Field>}
                   {wizardHarness && wizardHarness.id !== NATIVE_HARNESS_ID && (
                     <Field label={pt ? 'Modo autônomo' : 'Autonomous mode'} hint={awayGlobal.active
                       ? (pt ? 'O modo autônomo global já está ligado: esta sessão já nasce sem perguntas e decide sozinha.' : 'Global autonomous mode is already on: this session is born with no questions and decides on its own.')

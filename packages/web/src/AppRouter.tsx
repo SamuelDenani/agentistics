@@ -16,6 +16,7 @@ const LeadersPage = lazy(() => import('./pages/leadership/LeadersPage'))
 const CheckinsPage = lazy(() => import('./pages/leadership/CheckinsPage'))
 const HandoffsPage = lazy(() => import('./pages/leadership/HandoffsPage'))
 const AwayPage = lazy(() => import('./pages/leadership/AwayPage'))
+const ChannelsPage = lazy(() => import('./pages/leadership/ChannelsPage'))
 const CostsPage = lazy(() => import('./pages/CostsPage'))
 const TopUsagePage = lazy(() => import('./pages/TopUsagePage'))
 const RepositoriesPage = lazy(() => import('./pages/RepositoriesPage'))
@@ -84,6 +85,7 @@ export default function AppRouter() {
           <Route path="leadership/checkins" element={<Suspense fallback={<PageFallback />}><CheckinsPage /></Suspense>} />
           <Route path="leadership/handoffs" element={<Suspense fallback={<PageFallback />}><HandoffsPage /></Suspense>} />
           <Route path="leadership/away" element={<Suspense fallback={<PageFallback />}><AwayPage /></Suspense>} />
+          <Route path="leadership/channels" element={<Suspense fallback={<PageFallback />}><ChannelsPage /></Suspense>} />
           <Route path="costs" element={<Suspense fallback={<PageFallback />}><CostsPage /></Suspense>} />
           <Route path="top" element={<Suspense fallback={<PageFallback />}><TopUsagePage /></Suspense>} />
           {/* The sessions WORKSPACE. `:sessionId` is optional because the workspace has a landing

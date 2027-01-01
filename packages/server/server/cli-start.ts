@@ -2111,6 +2111,21 @@ function withSupersedes<T extends object>(row: T, replaced: string | undefined):
   return replaced ? { ...row, supersedes: replaced } : row
 }
 
+interface CoordinatorBorn { release?: () => Promise<void>; settle?: () => Promise<void> }
+
+/** A coordinator's claim on its workstream is settled only by a start that stayed up. */
+async function settlingClaim(start: (born: CoordinatorBorn) => Promise<SpawnSessionResult>): Promise<SpawnSessionResult> {
+  const born: CoordinatorBorn = {}
+  try {
+    const out = await start(born)
+    await (out.ok ? born.settle : born.release)?.()
+    return out
+  } catch (e) {
+    await born.release?.()
+    throw e
+  }
+}
+
 export async function spawnManaged(req: {
   localShell?: boolean
   harness: HarnessId
@@ -2154,6 +2169,8 @@ export async function spawnManaged(req: {
   /** CONTA.TROCA — the row an account/harness switch replaces: the gate judges it as a reopen (same work, same filing). */
   switchFrom?: string
   role?: SessionRole
+  /** The workstream (id or name) a new coordinator is started for. */
+  workstream?: string
   /** DSL.TIPO-SESSAO — an agent's delegation through the engine (`engine-delegate.ts`): gate door `engine`. */
   spawnDoor?: 'engine'
   /**
@@ -2202,7 +2219,8 @@ export async function spawnManaged(req: {
   accountId?: string
   /** PLAN.ACCOUNTS D3: a VERIFIED agent is asking (see `SpawnSessionRequest.callerVerified`). */
   callerVerified?: boolean
-}, s: CliStrings, lang: CliLang): Promise<SpawnSessionResult> {
+}, s: CliStrings, lang: CliLang, born?: CoordinatorBorn): Promise<SpawnSessionResult> {
+  if (req.workstream && !born) return settlingClaim(b => spawnManaged(req, s, lang, b))
   // E-PUB-1 r2: the ONE point every start passes through (new, nay, hand-off, resume, reopen, fork,
   // queued spawns, an engine's delegation) — the runtime's harness list is judged here, below them all.
   const outOfScope = harnessScopeMessage(req.harness)
@@ -2255,13 +2273,20 @@ export async function spawnManaged(req: {
       })() : undefined
   // What the PROVEN parent is, when one asks: a coordinator opens leaders only.
   const { requesterRole } = await (await import('./sessions/session-roles')).requesterRoleFact(req.parentVerified && !req.handoff ? req.parentSessionId : undefined)
+  // The workstream a new coordinator is asked to run. Only the person starts one, so a caller that proved
+  // a session, or names a parent, is not the owner for this request.
+  const workstreams = await import('./sessions/workstream-store')
+  const named = req.workstream ? await workstreams.spawnWorkstream(req.workstream, undefined) : undefined
+  if (named && !named.ok) return { ok: false, message: named.reason }
+  const coordinates = named?.workstream
+  const agentAsks = req.role === 'coordinator' && (req.callerVerified || !!req.parentSessionId)
   const gate = await spawnGate({
     // An account/harness switch (`switchFrom`) is the SAME piece of work moving on, like a reopen: it keeps the filing
     // the row had, so a leader filed on a subtask is not refused as `leader_on_subtask` (owner, 2026-10-30).
     door: req.spawnDoor === 'engine' ? 'engine' : req.handoff ? 'handoff' : (req.inherit || req.switchFrom) ? 'reopen' : 'fleet-spawn',
     // The engine is an in-process caller (an agent's delegation): never the owner.
     // A session only when PROVEN (`parentVerified`); an unproven parent link is the owner filing a worker under it (QA F4).
-    requestedBy: req.spawnDoor === 'engine' ? { kind: 'engine' } : req.parentSessionId && req.parentVerified ? { kind: 'session', id: req.parentSessionId } : { kind: 'owner' },
+    requestedBy: req.spawnDoor === 'engine' ? { kind: 'engine' } : agentAsks ? { kind: 'session', id: req.parentSessionId ?? '' } : req.parentSessionId && req.parentVerified ? { kind: 'session', id: req.parentSessionId } : { kind: 'owner' },
     harness: req.harness,
     ...(req.role ? { role: req.role } : {}),
     ...(req.label && hasRolePrefix(req.label) ? { leaderPrefix: true } : {}),
@@ -2271,6 +2296,7 @@ export async function spawnManaged(req: {
     ...(req.label ? { title: req.label } : {}),
     ...(inheritedRole ? { inheritedRole } : {}),
     ...(requesterRole ? { requesterRole } : {}),
+    ...(coordinates ? { workstream: { archived: !!coordinates.archivedAt, hasCoordinator: await workstreams.workstreamHasCoordinator(coordinates, backend) } } : {}),
   })
   if (!gate.ok) return { ok: false, message: gate.reason }
 
@@ -2315,6 +2341,13 @@ export async function spawnManaged(req: {
   const id = newSessionId()
   provisionNote({ id })
   const offeredConversationId = randomUUID()
+  // Claimed under the store's lock BEFORE anything is written: of two starts at once, one is refused here.
+  if (born && coordinates && gate.role === 'coordinator') {
+    const claim = await workstreams.claimCoordinator(coordinates.id, id, backend)
+    if (!claim.ok) return { ok: false, message: claim.reason }
+    born.release = claim.release
+    born.settle = claim.settle
+  }
   const role = gate.role
     ? await ensureSpawnRole([req.resumeId, req.inherit?.id, req.inherit?.conversationId, offeredConversationId, id], gate.role, undefined, await spawnRoleOriginFor(req.parentSessionId, req.parentVerified === true))
     : undefined
@@ -2345,9 +2378,8 @@ export async function spawnManaged(req: {
     ? await import('./sessions/handoff-relay-io').then(m => m.captureHandoffRelay(handoffParentRow)).catch(() => undefined)
     : undefined
   // The workstream this session is born into (a coordinator's leader), or the one its predecessor was in.
-  const workstreams = await import('./sessions/workstream-store')
   const found = requesterRole === 'coordinator' && gate.role === 'leader' ? await workstreams.spawnWorkstream(undefined, req.parentSessionId) : undefined
-  const workstream = found?.ok ? found.workstream : undefined
+  const workstream = coordinates ?? (found?.ok ? found.workstream : undefined)
   const predecessorId = req.handoff ? req.parentSessionId : req.inherit?.id ?? req.switchFrom
   const ctx = buildSpawnContext(await withPassagem(await withCustodyQueue(await withOwnerRequests({
       ...(await workstreams.workstreamBriefing(storedContextRole.role, { workstream, predecessorId }, backend)),
@@ -2535,7 +2567,7 @@ export async function spawnManaged(req: {
     }
   }
   // A leader a coordinator opens through this door takes its workstream (`agentop session` does the same).
-  if (workstream) await workstreams.recordLeader(workstream.id, id)
+  if (workstream && gate.role === 'leader') await workstreams.recordLeader(workstream.id, id)
   if (handoffParentRow && inheritedRole !== 'worker' && !req.bookPassage) {
     // Link both rows, move the predecessor's whole team here, keep this leader at the root, retire the predecessor.
     await import('./sessions/team-links-io').then(m => m.completeLeaderHandoff(handoffParentRow.id, id, relay, handoffParentRow.handoffSeq)).catch(() => {})
@@ -5315,6 +5347,7 @@ export function createControlHost(initialLang: CliLang, altScreen: Suspendable):
         ...(req.bookPassage ? { bookPassage: true } : {}),
         ...(req.switchFrom ? { switchFrom: req.switchFrom } : {}),
         ...(filing.role ? { role: filing.role } : {}),
+        ...(req.workstream ? { workstream: req.workstream } : {}),
         ...(req.away !== undefined ? { away: req.away } : {}),
         ...(req.force ? { force: true } : {}),
         ...(req.origin ? { origin: req.origin } : {}),
