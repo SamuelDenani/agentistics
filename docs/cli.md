@@ -343,6 +343,8 @@ agentop session <harness> --role leader --workstream <ref> ...
 
 The web app, the control center and VS Code cannot start a coordinator yet.
 
+The workstream itself is created and edited with [`agentop workstream`](#workstream).
+
 ### `ls` — the cockpit's table, printed
 
 `agentop session ls` prints the very table the control center's **sessions** tab draws: aligned
@@ -440,6 +442,27 @@ To have **Claude Code itself** propose the split, write each session's prompt an
 [`hooks`](#hooks) below.
 
 ---
+
+## `workstream`
+
+A [workstream](workstreams.md) is a named subject that outlives any session. These verbs read and
+write its file directly, so they need no running server.
+
+```bash
+agentop workstream [ls] [--all] [--json]                 # --all: archived too
+agentop workstream show <ref> [--json]                   # its instructions and sessions
+agentop workstream new "<name>" [--subject T] [--instructions T] [--repo R]…
+agentop workstream edit <ref> [--name N] [--subject T] [--instructions T] [--repo R]…
+agentop workstream archive <ref>                         # refused while one of its sessions runs
+agentop workstream restore <ref>
+```
+
+- `<ref>` is an id, an exact name or a unique id prefix.
+- `--repo` repeats and replaces the whole list; `--repo ''` clears it.
+- Archiving is refused while the coordinator or a recorded leader runs, and names them. It never ends a
+  session.
+- `--json` prints the body [`/api/workstreams`](workstreams.md#the-doors) answers.
+- Run inside a managed session, the command is that session: the same refusals as its MCP tools.
 
 ## `backup`
 

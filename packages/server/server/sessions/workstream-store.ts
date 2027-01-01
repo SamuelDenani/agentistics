@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
   WORKSTREAMS_VERSION, addLeader, emptyWorkstreamsDoc, parseWorkstreamsDoc, resolveWorkstream, setCoordinator, swapSession,
-  type SessionRole, type Workstream, type WorkstreamError, type WorkstreamResult, type WorkstreamsDoc,
+  type SessionRole, type Workstream, type WorkstreamError, type WorkstreamMember, type WorkstreamResult, type WorkstreamsDoc,
 } from '@agentistics/core'
 import { AGENTISTICS_DATA_DIR } from '../config'
 import type { ContextInput } from './agentistics-context'
@@ -140,7 +140,7 @@ const CLAIM_REFUSALS: Record<string, string> = {
   busy: 'The workstreams file is busy; try again.',
   read_only: 'The workstreams file was written by a newer agentistics; update this one.',
   unreadable: 'The workstreams file cannot be read.',
-  unknown_workstream: 'The workstream is gone.',
+  unknown_workstream: 'The workstream is gone or archived.',
 }
 
 /**
@@ -157,6 +157,8 @@ export async function claimCoordinator(
   const claimed = await mutateWorkstreams(async doc => {
     const found = resolveWorkstream(doc, workstreamId)
     if (!found.ok) return found
+    // Re-checked here: the gate read it before the lock, and an archive may have landed since.
+    if (found.workstream.archivedAt) return { ok: false, error: 'unknown_workstream' }
     if (coordinatorHeld(found.workstream, await readRegistry(), await liveIdsOf(backend))) return { ok: false, error: 'coordinator_exists' }
     previous = found.workstream.coordinatorSessionId
     return setCoordinator(doc, workstreamId, sessionId, process.pid, new Date().toISOString())
@@ -215,15 +217,13 @@ export async function replacesCoordinator(predecessorId: string, successorId: st
   return !!mine && coordinatedBy(doc, rows, predecessorId)?.id === mine.id
 }
 
-export interface WorkstreamLeader { id: string; conversationId?: string; title?: string; ended: boolean }
-
 /** PURE. The leaders of `w` under their current rows; one that ended stays listed, marked. */
 export function workstreamLeaders(
   w: Pick<Workstream, 'leaderSessionIds'>,
   rows: readonly (TeamRow & { label?: string | undefined; task?: string | undefined })[],
   live: ReadonlySet<string> | undefined,
-): WorkstreamLeader[] {
-  const out = new Map<string, WorkstreamLeader>()
+): WorkstreamMember[] {
+  const out = new Map<string, WorkstreamMember>()
   for (const stored of w.leaderSessionIds) {
     const id = currentLeaderId(rows, stored)
     const row = rows.find(r => r.id === id)

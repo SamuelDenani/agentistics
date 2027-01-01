@@ -98,6 +98,9 @@ export const AGENT_TOOL_NAMES = [
   'agentistics_checkin_report',
   'agentistics_session_role',
   'agentistics_session_leads',
+  // Workstreams (2)
+  'agentistics_workstreams',
+  'agentistics_workstream_edit',
   'agentistics_session_away',
   // DOCKER.AMBIENTES S1 (3)
   'agentistics_env_status',
@@ -306,6 +309,14 @@ export const AGENT_TOOL_POLICY: Record<AgentToolName, AgentToolPolicy> = {
   agentistics_session_role: {
     ...GROUPS, risk: 'W', routes: ['POST /api/session-roles'],
     reason: 'sets a session label (role + title prefix) and types a one-line note; reversible by setting auto; a session may only touch itself or the sessions it started',
+  },
+  agentistics_workstreams: {
+    ...GROUPS, risk: 'R', routes: ['POST /api/workstreams', 'POST /api/workstreams/:id'],
+    reason: 'reads workstreams and the sessions they point at (a POST only to carry the session proof); sender verified',
+  },
+  agentistics_workstream_edit: {
+    ...GROUPS, risk: 'W', routes: ['POST /api/workstreams/:id'],
+    reason: 'replaces the subject or instructions of the workstream the calling session coordinates; reversible by editing again; sender verified',
   },
   agentistics_session_leads: {
     ...GROUPS, risk: 'W', routes: ['POST /api/session-leads'],
