@@ -5,7 +5,8 @@ instructions, one coordinator session at a time and the leaders it opened. The c
 `workstream` because "channel" already means something else here.
 
 `agentop session` writes it when it starts a coordinator or a leader for a workstream
-([cli.md](cli.md#coordinator-of-a-workstream)). No command, route or screen creates one yet.
+([cli.md](cli.md#coordinator-of-a-workstream)). The person creates and keeps them with
+`agentop workstream` ([cli.md](cli.md#workstream)) or `/api/workstreams`.
 
 - Rules (pure): `packages/core/src/workstream.ts`.
 - File and sessions ↔ workstream: `packages/server/server/sessions/workstream-store.ts` →
@@ -46,3 +47,28 @@ The paragraph does not change who may authorise opening sessions.
   still never filed on the task itself. This applies to any `aipe/...` task.
 - The agents are the leader's workers: a leader hand-off moves them to the successor, and
   `inheritedLeads` counts the `aipe/<journey>` task as the successor's.
+
+
+## The doors
+
+One operation, `workstreamOp` (`server/sessions/workstream-web.ts`): list, show, create, edit,
+archive, restore. The route, the CLI and the MCP tools only translate to it.
+
+| Route | Does |
+|---|---|
+| `GET /api/workstreams` (`?all=1`) | the list |
+| `POST /api/workstreams` | create; `{"op":"list"}` lists |
+| `POST /api/workstreams/:ref` | edit; `op` `show`, `archive` or `restore` |
+
+A body carrying `session` (`{id, token}`) is a session and must prove it, or gets `403
+unverified_sender`. A body without it is the person.
+
+| Who | May |
+|---|---|
+| the person | everything |
+| any proven session | list and show |
+| the workstream's own coordinator | also edit `subject` and `instructions` |
+
+Archiving is refused (`live_sessions`, naming them) while the coordinator or a recorded leader runs.
+It never ends a session. Workers a leader started are not recorded in the workstream, so they do not
+hold it.

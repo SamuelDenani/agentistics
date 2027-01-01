@@ -146,6 +146,7 @@ Commands:
                 'session ls' prints the cockpit's table of what is running
   task          the delivery board: what each piece of work cost, in how many rounds
                 and across how many sessions ('task ls | show | deliver | abandon')
+  workstream    named subjects that outlive sessions ('workstream ls | show | new | edit | archive | restore')
   tasks         review cleanup ('tasks limpar-revisao', dry-run by default)
   hooks         Teach Claude Code to run work in parallel through agentop
                 (installs a skill + SessionStart/Stop hooks; explicit, reversible)
@@ -447,6 +448,11 @@ if (command === 'task') {
   const { runTask } = await import('../server/sessions/cli-task.ts')
   const code = await runTask(args)
   process.exit(code)
+}
+
+if (command === 'workstream') {
+  const { runWorkstream } = await import('../server/sessions/cli-workstream.ts')
+  process.exit(await runWorkstream(args))
 }
 
 // ENTREGA.GARANTIDA S1c: `agentop evidence capture <url> [--out f]` — an API response in the exact shape `api-capture` accepts.

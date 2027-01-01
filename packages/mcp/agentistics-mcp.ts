@@ -912,6 +912,33 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "agentistics_workstreams",
+    description:
+      "Read the WORKSTREAMS — named subjects that outlive any session: name, subject, repositories, instructions, the coordinator session and the leaders it opened (each with `ended`). With `ref` (id, exact name or unique id prefix) it answers that one; without it, the list (`all` includes archived ones). Only a session started by agentistics can read them.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ref: { type: "string", description: "A workstream id, exact name or unique id prefix. Omit to list." },
+        all: { type: "boolean", description: "When listing, include archived workstreams." },
+      },
+      required: [],
+    },
+  },
+  {
+    name: "agentistics_workstream_edit",
+    description:
+      "Edit the `subject` and/or `instructions` of the workstream YOU coordinate. Refused for every other session, including leaders and workers of that workstream and coordinators of another one. Creating, renaming, archiving, restoring, the repositories and the policy are the person's (`agentop workstream`).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ref: { type: "string", description: "The workstream you coordinate: id, exact name or unique id prefix." },
+        subject: { type: "string", description: "The new one-line subject." },
+        instructions: { type: "string", description: "The new instructions (replaces the whole text)." },
+      },
+      required: ["ref"],
+    },
+  },
+  {
     name: "agentistics_session_leads",
     description:
       "Declare which TASKS a leader leads, besides the one its session is filed on (the filing is a single cost bucket, so a leader that also runs a second task would otherwise leave that task's cards in the Live column \"No leader\"). `add` / `remove` take task ids; with neither it just reads the leader's declared tasks. Only a session declared LEADER can lead (agentistics_session_role first); you may change only your OWN leads (the person may address any leader with `ref`); the leader must be filed on a task of its own, and a task of another repository is refused (`other_project`). Leadership counts only while the session is live and still a leader: when it closes the cards go back to \"No leader\", unless a successor declared with retirePredecessor inherits the leads. It never moves cost: rollups stay on the single filing.",
@@ -2054,6 +2081,24 @@ async function callTool(
         const a = args as any;
         const body = await apiSend("POST", "/api/session-roles", sessionRoleBody(a, sessionProof(process.env)));
         return { content: [{ type: "text", text: JSON.stringify(body, null, 2) }] };
+      }
+      case "agentistics_workstreams": {
+        const a = args as any;
+        const ref = typeof a?.ref === "string" ? a.ref.trim() : "";
+        // `session` is always present (null without proof), so the server never takes this for the person.
+        const session = sessionProof(process.env) ?? null;
+        // The body is answered as is, refusals included: the same one the CLI and the browser get.
+        const res = ref
+          ? await apiFetch(`${API}/api/workstreams/${encodeURIComponent(ref)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "show", session }) })
+          : await apiFetch(`${API}/api/workstreams`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "list", all: a?.all === true, session }) });
+        return { content: [{ type: "text", text: await res.text() }], isError: !res.ok };
+      }
+      case "agentistics_workstream_edit": {
+        const a = args as any;
+        const ref = encodeURIComponent(String(a?.ref ?? "").trim());
+        const session = sessionProof(process.env) ?? null;
+        const res = await apiFetch(`${API}/api/workstreams/${ref}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "edit", subject: a?.subject, instructions: a?.instructions, session }) });
+        return { content: [{ type: "text", text: await res.text() }], isError: !res.ok };
       }
       case "agentistics_session_leads": {
         const a = args as any;
