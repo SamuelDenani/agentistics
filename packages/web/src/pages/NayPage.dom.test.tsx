@@ -63,7 +63,8 @@ afterEach(async () => {
   host.remove()
   globalThis.fetch = realFetch
 })
-afterAll(async () => { (globalThis as any).IS_REACT_ACT_ENVIRONMENT = previousAct; await GlobalRegistrator.unregister() })
+// The store is module state and one `bun test` process runs every file: a "not offered" case left behind hides Nay in the next one.
+afterAll(async () => { nay.resetNayFixed(); (globalThis as any).IS_REACT_ACT_ENVIRONMENT = previousAct; await GlobalRegistrator.unregister() })
 
 const tick = (ms = 60) => act(async () => { await new Promise(r => setTimeout(r, ms)) })
 const text = () => document.body.textContent ?? ''
