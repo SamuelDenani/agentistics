@@ -123,3 +123,14 @@ describe('the Cloud switches of this computer are not writable here', () => {
     })
   }
 })
+
+describe('the flow policy is not writable here', () => {
+  for (const localShell of [false, true]) {
+    test(`PUT can neither set nor erase it (localShell=${localShell})`, async () => {
+      const w = world({ flowPolicy: { specialists: 'aipe' } }, { localShell })
+      expect((await w.put({ flowPolicy: { specialists: 'none' }, theme: 'light' })).status).toBe(200)
+      expect((await w.put({ flowPolicy: null })).status).toBe(200)
+      expect(w.stored()).toMatchObject({ flowPolicy: { specialists: 'aipe' }, theme: 'light' })
+    })
+  }
+})

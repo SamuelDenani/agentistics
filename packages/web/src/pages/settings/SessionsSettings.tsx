@@ -1,4 +1,5 @@
 import HandoffSettings from './HandoffSettings'
+import FlowPolicySettings from './FlowPolicySettings'
 import React, { useState, useEffect } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import type { AppContext } from '../../lib/app-context'
@@ -224,6 +225,8 @@ export default function SessionsSettings() {
   return (
     <div>
       <HandoffSettings pt={pt} />
+      <Divider />
+      <FlowPolicySettings pt={pt} isMobile={isMobile} />
       <Divider />
       <CheckinDefaultsSection pt={pt} isMobile={isMobile} />
 

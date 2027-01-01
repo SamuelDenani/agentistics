@@ -2359,6 +2359,16 @@ async function handleRequestInner(req: Request, server: Server<WSData>): Promise
       const out = await workstreamRoute(req.method, url, body, verifySessionIdentity, await defaultWorkstreamDeps())
       return json(out.body, out.status)
     }
+    // FLOW POLICY — read and patch it, global or per workstream (`sessions/flow-policy-web.ts`). Only the person writes.
+    if (url.pathname === '/api/flow-policy') {
+      const body: unknown = req.method === 'POST' ? await req.json().catch(() => null) : undefined
+      const { verifySessionIdentity } = await import('./sessions/session-identity')
+      const { roleSenderFromBody } = await import('./sessions/session-roles')
+      const { flowPolicyRoute, flowPolicyDeps } = await import('./sessions/flow-policy-web')
+      const deps = flowPolicyDeps(await import('./preferences'), await import('./sessions/workstream-store'))
+      const out = await flowPolicyRoute(req.method, url, body, b => roleSenderFromBody(b, verifySessionIdentity), deps)
+      return json(out.body, out.status)
+    }
     // LEADERSHIP — the tasks a declared leader leads besides its own filing (`sessions/session-roles.ts` `leadOp`).
     if (url.pathname === '/api/session-leads' && (req.method === 'POST' || req.method === 'GET')) {
       const body = (req.method === 'POST' ? await req.json().catch(() => ({})) : { ref: url.searchParams.get('ref') ?? undefined }) as { ref?: unknown; add?: unknown; remove?: unknown; session?: unknown; lang?: unknown }

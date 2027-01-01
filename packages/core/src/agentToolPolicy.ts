@@ -577,6 +577,7 @@ export const NEVER_ROUTES: readonly NeverRoute[] = [
   { prefix: '/api/fleet/tree', methods: WRITES, reason: 'writing files bypasses the target session\'s own permission prompts' },
   { prefix: '/api/provider', methods: ['PUT', 'DELETE'], reason: 'provider credentials' },
   { prefix: '/api/config', reason: 'the env config holds the gates that constrain the agent' },
+  { prefix: '/api/flow-policy', methods: WRITES, reason: 'only the person changes a flow policy' },
   { prefix: '/api/mcp/install', reason: 'installs code' },
   { prefix: '/api/mcp/replace', reason: 'installs code' },
   { prefix: '/api/backup/restore', reason: 'overwrites history' },
@@ -588,12 +589,12 @@ export const NEVER_ROUTES: readonly NeverRoute[] = [
 ]
 
 /**
- * The preference keys that are security switches (§3.14): the MCP writes `/api/preferences` for its
- * layouts, so the route itself cannot be a NEVER entry — the KEYS are. The lint refuses any mention
- * of them in the MCP source. The spec's phone-pairing and voice-approval switches join this list the
- * day they exist.
+ * The preference keys only the person writes: the security switches (§3.14) and the flow policy. The MCP
+ * writes `/api/preferences` for its layouts, so the route itself cannot be a NEVER entry — the KEYS are.
+ * The lint refuses any mention of them in the MCP source. The spec's phone-pairing and voice-approval
+ * switches join this list the day they exist.
  */
-export const NEVER_PREFERENCE_KEYS: readonly string[] = ['shellEnabled', 'chatEnabled', 'editorEnabled', 'browserEnabled']
+export const NEVER_PREFERENCE_KEYS: readonly string[] = ['shellEnabled', 'chatEnabled', 'editorEnabled', 'browserEnabled', 'flowPolicy']
 
 /** True when `METHOD path` hits a NEVER route. Pure; the lint and (from P2) the gate share it. */
 export function neverRouteFor(method: string, path: string): NeverRoute | null {

@@ -180,6 +180,8 @@ const PREFIXES: ReadonlyArray<readonly [string, keyof Capabilities]> = [
   ['/api/session-roles', 'localShell'],
   // Workstreams name sessions of this machine and carry the instructions a coordinator is started with.
   ['/api/workstreams', 'localShell'],
+  // Which models this machine's sessions start on, and a workstream's policy.
+  ['/api/flow-policy', 'localShell'],
   ['/api/session-leads', 'localShell'],
   ['/api/session-team', 'localShell'],
   ['/api/away', 'localShell'],

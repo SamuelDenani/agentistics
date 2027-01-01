@@ -156,3 +156,38 @@ its current target or that session's successor may move it.
 Delivered requests are kept in `~/.agentistics/workstream-requests.json` (mode 0600, carried by
 `agentop backup`), under the same file rules as `workstreams.json` below. What the server cannot tell
 apart from the person is in [security.md](security.md#8e-relayed-requests--what-a-reference-proves).
+
+## Flow policy
+
+How a flow of sessions should run. Pure rules: `packages/core/src/flowPolicy.ts`.
+
+| Field | Values | Default |
+|---|---|---|
+| `models.<level>` (`director`, `coordinator`, `lead`, `worker`) | `{harness?, model?, effort?}` | none (the CLI's own default) |
+| `specialists` | `aipe`, `loopwright`, `none` | `none` |
+| `maxSessions` | a positive integer | no ceiling |
+| `report` | `every-milestone`, `result`, `only-blocked` | `result` |
+
+`maxSessions` and `report` are stored and nothing enforces them yet.
+
+### Layers
+
+Lowest first: the default, the global policy (`flowPolicy` in the preferences), the workstream's
+`policy`. `resolveFlowPolicy(global, workstream)` answers the policy and the layer each value came from.
+
+- Merged per field, and `models` per level.
+- A level's choice is replaced whole: one layer's harness is never paired with another's model.
+- An invalid stored value is dropped and reported (`invalid`), and the layer below answers. A choice
+  with any invalid part is dropped whole.
+
+### Who changes it
+
+Only the person. `GET /api/flow-policy[?workstream=ref]` reads; `POST /api/flow-policy`
+`{patch, workstream?}` writes, where `null` in the patch removes a value. A session that proves itself
+gets `403 person_only`, by route, by `agentop flow-policy` and by the MCP workstream edit. The generic
+`PUT /api/preferences` drops `flowPolicy`, and the MCP source may not name it
+(`NEVER_PREFERENCE_KEYS`). As everywhere on this server, a request carrying no session proof is taken
+to be the person's.
+
+Edit the global one in Settings → Sessions → Flow policy, or with
+[`agentop flow-policy`](cli.md#flow-policy), which also edits a workstream's.
