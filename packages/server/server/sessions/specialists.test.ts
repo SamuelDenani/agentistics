@@ -1,15 +1,16 @@
 /**
- * AIPE specialists: the leader's paragraph, and the agents a fake `aipe` opens through the real `agentop session
- * batch` and `rename`. The fake `agentop` on PATH hands its argv back to this process, so no test touches tmux.
+ * AIPE and Loopwright specialists: the leader's paragraph, and the agents a fake `aipe` opens through the real
+ * `agentop session batch` and `rename`. The fake `agentop` on PATH hands its argv back to this process, so no test touches tmux.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
-import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { createWorkstream, type SessionRole } from '@agentistics/core'
+import { gitTestEnv } from '@agentistics/core/gitTestEnv'
 import { batch, runSession, start } from './cli-session'
 import { parseSessionArgs } from './cli-parse'
-import { AIPE_AGENT_LINE, AIPE_LEADER_LINE, contextText, type ContextInput } from './agentistics-context'
+import { AIPE_AGENT_LINE, AIPE_LEADER_LINE, LOOPWRIGHT_LEADER_LINE, LOOPWRIGHT_WORKER_ROLE_LINE, contextText, type ContextInput } from './agentistics-context'
 import { defaultMessageDeps, resetMessageRateLimit, sendSessionMessage, type MessageDeps } from './session-message'
 import { addSession, patchSession, readRegistry } from './registry'
 import { inheritedLeads } from './leader-succession'
@@ -17,8 +18,8 @@ import { __setHarnessAgentsReaderForTest } from './harness-agents-io'
 import { __setSessionBackendForTest } from './index'
 import { resetHarnessAvailability } from './harness-available'
 import { ensureSpawnRole, storedRoleFor } from './session-roles'
-import { mutateWorkstreams, newWorkstreamId, workstreamBriefing } from './workstream-store'
-import { asksForAipe, specialistSourceOfTask } from './specialists'
+import { askedSpecialists, hasLoopwrightWorkers, LOOPWRIGHT_WORKER_FILE, mutateWorkstreams, newWorkstreamId, workstreamBriefing } from './workstream-store'
+import { isLoopwrightWorkerPrompt, specialistSourceOfTask } from './specialists'
 import { openTaskStore } from './task-source'
 import { updatePreferences } from '../preferences'
 import { resetHostWhich, restoreHostWhich, setHostWhichForTests } from '../host-which'
@@ -120,10 +121,10 @@ async function messageDeps(typed: { to: string; text: string }[]): Promise<Messa
 }
 
 /** Runs `agentop session <args>` as `caller`, and returns the one row it added. */
-async function startAs(caller: string, args: string[]): Promise<ManagedSession> {
+async function startAs(caller: string, args: string[], cwd = process.cwd()): Promise<ManagedSession> {
   process.env.AGENTOP_MANAGED_ID = caller
   __setSessionBackendForTest(backend)
-  const cmd = parseSessionArgs(['claude', '--bg', '--force', '--cwd', process.cwd(), '-p', 'x', ...args])
+  const cmd = parseSessionArgs(['claude', '--bg', '--force', '--cwd', cwd, '-p', 'x', ...args])
   if (cmd.kind !== 'start') throw new Error('not a start')
   const before = new Set((await readRegistry()).map(r => r.id))
   expect(await quiet(() => start(cmd, backend, { settleMs: 30, provesCaller: async () => true, handoffGate: async () => ({ ok: true }) }))).toBe(0)
@@ -166,12 +167,14 @@ async function dispatch(leader: string, journey: string, names: string[]): Promi
 const BASE: ContextInput = { sessionId: 's1', cwd: '/w', now: 0, role: 'leader', coordinator: { id: 'c1', workstream: 'W' } }
 
 describe('the leader paragraph', () => {
-  test('only a resolved `specialists: aipe` asks for AIPE', () => {
+  test('the resolved policy answers which specialists were asked for', async () => {
     const own = [{ specialists: 'aipe' }, { specialists: 'loopwright' }, { specialists: 'none' }, {}]
-    expect(own.map(p => asksForAipe(undefined, p))).toEqual([true, false, false, false])
+    const asked = () => Promise.all(own.map(policy => askedSpecialists({ policy })))
+    expect(await asked()).toEqual(['aipe', 'loopwright', 'none', 'none'])
     // The global policy answers only where the workstream says nothing valid.
-    expect(own.map(p => asksForAipe({ specialists: 'aipe' }, p))).toEqual([true, false, false, true])
-    expect(asksForAipe({ specialists: 'aipe' }, { specialists: 'bogus' })).toBe(true)
+    await updatePreferences(() => ({ flowPolicy: { specialists: 'aipe' } }))
+    expect(await asked()).toEqual(['aipe', 'loopwright', 'none', 'aipe'])
+    expect(await askedSpecialists({ policy: { specialists: 'bogus' } as never })).toBe('aipe')
   })
 
   test('only a task titled `aipe/<journey>` is AIPE\'s', () => {
@@ -200,10 +203,10 @@ describe('the leader paragraph', () => {
 
   test('other leaders of a workstream are told exactly what they were told before', async () => {
     const coordinator = await session('other-coord', 'coordinator')
-    for (const policy of [{}, { specialists: 'none' }, { specialists: 'loopwright' }]) {
+    for (const policy of [{}, { specialists: 'none' }]) {
       const leader = await session(`other-${policy.specialists ?? 'unset'}`, 'leader')
       await workstream(coordinator, policy, [leader])
-      expect(await workstreamBriefing('leader', { predecessorId: leader }, backend))
+      expect(await workstreamBriefing('leader', { predecessorId: leader, cwd: process.cwd() }, backend))
         .toEqual({ coordinator: { id: `conv-${coordinator}`, workstream: expect.any(String) } })
     }
   })
@@ -214,7 +217,7 @@ describe('the leader paragraph', () => {
     for (const [name, policy, told] of [['global-unset', {}, 'aipe'], ['global-none', { specialists: 'none' }, undefined]] as const) {
       const leader = await session(name, 'leader')
       await workstream(coordinator, policy, [leader])
-      expect((await workstreamBriefing('leader', { predecessorId: leader }, backend)).specialists).toBe(told)
+      expect((await workstreamBriefing('leader', { predecessorId: leader, cwd: process.cwd() }, backend)).specialists).toBe(told)
     }
   })
 
@@ -226,7 +229,7 @@ describe('the leader paragraph', () => {
     resetHostWhich()
     const error = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const told = await workstreamBriefing('leader', { predecessorId: leader }, backend)
+      const told = await workstreamBriefing('leader', { predecessorId: leader, cwd: process.cwd() }, backend)
       expect(told).toEqual({ coordinator: { id: `conv-${coordinator}`, workstream: expect.any(String) } })
       expect(error.mock.calls).toEqual([['specialists: unavailable (`aipe` is not on PATH)']])
     } finally { error.mockRestore() }
@@ -311,4 +314,126 @@ test('a batch-opened leader gets the paragraph from the global policy', async ()
   expect(await quiet(() => batch(cmd, backend, { provesCaller: async () => true }))).toBe(0)
   const leader = (await readRegistry()).find(r => !before.has(r.id))!
   expect(spawned.get(leader.id)).toContain('aipe session dispatch --journey')
+})
+
+/** A repository with Loopwright's worker file committed, and a linked worktree of it. */
+function loopwrightRepo(): { root: string; worktree: string } {
+  const root = mkdtempSync(join(bin, 'lw-'))
+  const worktree = `${root}-task`
+  const git = (...args: string[]) => expect(Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...args], { cwd: root, env: gitTestEnv() }).exitCode).toBe(0)
+  mkdirSync(join(root, LOOPWRIGHT_WORKER_FILE, '..'), { recursive: true })
+  writeFileSync(join(root, LOOPWRIGHT_WORKER_FILE), 'throw new Error("never run")\n')
+  git('init', '-q')
+  git('add', '.')
+  git('commit', '-qm', 'loopwright')
+  git('worktree', 'add', '-q', worktree)
+  return { root, worktree }
+}
+
+/** How often `part` is in the system prompt the session was spawned with (the request repeats it elsewhere). */
+function times(id: string, part: string): number {
+  const { argv } = JSON.parse(spawned.get(id)!) as { argv: string[] }
+  return argv[argv.indexOf('--append-system-prompt') + 1]!.split(part).length - 1
+}
+
+async function batchLeader(coordinator: string, cwd: string): Promise<ManagedSession> {
+  process.env.AGENTOP_MANAGED_ID = coordinator
+  const cmd = parseSessionArgs(['batch', '--task', 'lw batch work', '--force', '--role', 'leader', '--session', `claude@${cwd}: x`])
+  if (cmd.kind !== 'batch') throw new Error('not a batch')
+  const before = new Set((await readRegistry()).map(r => r.id))
+  __setSessionBackendForTest(backend)
+  expect(await quiet(() => batch(cmd, backend, { provesCaller: async () => true }))).toBe(0)
+  return (await readRegistry()).find(r => !before.has(r.id))!
+}
+
+describe('Loopwright specialists', () => {
+  test('worker mode is the file at the root of the checkout, a linked worktree included', async () => {
+    const { root, worktree } = loopwrightRepo()
+    mkdirSync(join(root, 'sub'))
+    expect(await Promise.all([root, join(root, 'sub'), worktree].map(hasLoopwrightWorkers))).toEqual([true, true, true])
+    rmSync(join(worktree, LOOPWRIGHT_WORKER_FILE))
+    expect(await Promise.all([worktree, process.cwd(), bin].map(hasLoopwrightWorkers))).toEqual([false, false, false])
+  })
+
+  test('is one added line, only for a leader, with what Loopwright needs', () => {
+    const without = contextText(BASE).split('\n')
+    const lines = contextText({ ...BASE, specialists: 'loopwright' }).split('\n')
+    expect(lines.filter(l => l !== LOOPWRIGHT_LEADER_LINE)).toEqual(without)
+    expect(lines.length).toBe(without.length + 1)
+    expect(contextText({ ...BASE, role: 'worker', specialists: 'loopwright' })).not.toContain(LOOPWRIGHT_LEADER_LINE)
+    for (const part of ['node .loopwright/loop/cli.mjs worker check --workers agentistics', 'open nothing', '/execute-issue <reference> --workers agentistics', 'never give it on the person', 'never answer it']) {
+      expect(LOOPWRIGHT_LEADER_LINE).toContain(part)
+    }
+  })
+
+  test('a leader a coordinator opens, by single start or by batch, gets the paragraph once and never AIPE\'s', async () => {
+    const coordinator = await session('lw-coord', 'coordinator')
+    const ws = await workstream(coordinator, { specialists: 'loopwright' })
+    const { root, worktree } = loopwrightRepo()
+    const single = await startAs(coordinator, ['--role', 'leader', '--workstream', ws], root)
+    const batched = await batchLeader(coordinator, worktree)
+    for (const leader of [single, batched]) {
+      expect(times(leader.id, LOOPWRIGHT_LEADER_LINE)).toBe(1)
+      expect(spawned.get(leader.id)).not.toContain('aipe session dispatch')
+    }
+  })
+
+  test('the global policy reaches a batch-opened leader, over no AIPE paragraph', async () => {
+    await updatePreferences(() => ({ flowPolicy: { specialists: 'loopwright' } }))
+    const coordinator = await session('lw-global-coord', 'coordinator')
+    await workstream(coordinator, {})
+    const leader = await batchLeader(coordinator, loopwrightRepo().root)
+    expect(times(leader.id, LOOPWRIGHT_LEADER_LINE)).toBe(1)
+    expect(spawned.get(leader.id)).not.toContain('aipe session dispatch')
+  })
+
+  test('without worker mode the leader starts with no paragraph and the start says why', async () => {
+    const coordinator = await session('lw-none-coord', 'coordinator')
+    const ws = await workstream(coordinator, { specialists: 'loopwright' })
+    const error = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      // `startAs` silences the console itself, so the briefing is asked for directly too.
+      const leader = await startAs(coordinator, ['--role', 'leader', '--workstream', ws])
+      expect(spawned.get(leader.id)).not.toContain('Loopwright')
+      error.mockClear()
+      expect(await workstreamBriefing('leader', { predecessorId: leader.id, cwd: process.cwd() }, backend)).not.toHaveProperty('specialists')
+      expect(error.mock.calls).toEqual([[`specialists: unavailable (the repository of ${process.cwd()} has no ${LOOPWRIGHT_WORKER_FILE})`]])
+    } finally { error.mockRestore() }
+  })
+
+  test('a worker opened with Loopwright\'s own arguments is filed under the leader and gets no hand-back line', async () => {
+    const { root, worktree } = loopwrightRepo()
+    const leader = await session('lw-lead', 'leader')
+    process.env.AGENTOP_MANAGED_ID = leader
+    __setSessionBackendForTest(backend)
+    const name = 'Vera · coder · #61 step 2 · d14'
+    const prompt = 'Read .loopwright/run/d14/prompt.md and carry it out.'
+    // `sessionArgs`, Loopwright v0.6.0 `loop/lib/worker/open-start.mjs`.
+    const cmd = parseSessionArgs(['session', 'claude', '--bg', '--json', '--role', 'worker', '--cwd', worktree, '--name', name, '--model', 'sonnet', '-p', prompt].slice(1))
+    if (cmd.kind !== 'start') throw new Error('not a start')
+    const out: string[] = []
+    const log = spyOn(console, 'log').mockImplementation((...a) => { out.push(a.join(' ')) })
+    try {
+      // `force` only skips this machine's memory gate.
+      expect(await start({ ...cmd, force: true }, backend, { settleMs: 30, provesCaller: async () => true })).toBe(0)
+    } finally { log.mockRestore() }
+    const { id } = JSON.parse(out.join('\n')) as { id: string }
+    expect(typeof id).toBe('string')
+    const row = (await readRegistry()).find(r => r.id === id)!
+    expect(row).toMatchObject({ parentSessionId: leader, label: name, model: 'sonnet', cwd: worktree })
+    const told = spawned.get(id)!
+    expect(told).toContain(LOOPWRIGHT_WORKER_ROLE_LINE)
+    expect(told).toContain(`You were started by session conv-${leader}`)
+    expect(told).not.toMatch(/kind[ =:]+handback|handback \||Finish: handback|your handback/)
+    expect(root).not.toBe(worktree)
+  })
+
+  test('only Loopwright\'s prompt marks a worker, and a task on the board adds no hand-back either', () => {
+    expect(['Read .loopwright/run/d1/prompt.md and carry it out.', 'Read .loopwright/run/d1/prompt.md', 'build it', undefined].map(isLoopwrightWorkerPrompt)).toEqual([true, false, false, false])
+    const worker: ContextInput = { sessionId: 's1', cwd: '/w', now: 0, role: 'worker', parentId: 'l1', taskId: 't1', subtaskId: 'u1' }
+    expect(contextText(worker)).toContain('kind handback')
+    for (const lang of ['en', 'pt'] as const) {
+      expect(contextText({ ...worker, lang, loopwrightWorker: true })).not.toMatch(/kind[ =:]+handback|handback \||(Finish|Fim): handback|your handback/)
+    }
+  })
 })
