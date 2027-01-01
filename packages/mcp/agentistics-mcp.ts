@@ -2105,7 +2105,7 @@ async function callTool(
         const a = args as any;
         const ref = encodeURIComponent(String(a?.ref ?? "").trim());
         const session = sessionProof(process.env) ?? null;
-        const res = await apiFetch(`${API}/api/workstreams/${ref}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "edit", subject: a?.subject, instructions: a?.instructions, session }) });
+        const res = await apiFetch(`${API}/api/workstreams/${ref}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "edit", subject: a?.subject, instructions: a?.instructions, policy: a?.policy, session }) });
         return { content: [{ type: "text", text: await res.text() }], isError: !res.ok };
       }
       case "agentistics_session_leads": {

@@ -24,6 +24,7 @@ export const PREFERENCE_SCOPE = {
   // ---- host: paths, commands, accounts, switches that gate host power, vault/cloud/backup ----
   delivery: 'host', // owner-proof mode; the route strips it anyway
   handoffConfig: 'host',
+  flowPolicy: 'host', // the models sessions start on; the route strips it anyway
   checkin: 'host', // leadership agendas: they message sessions
   checkinDefaults: 'host',
   briefingAutoInstall: 'host', // writes managed skills into the assistants' own directories

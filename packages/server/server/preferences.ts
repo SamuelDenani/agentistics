@@ -80,6 +80,9 @@ export interface Preferences {
   delivery?: { ownerProof?: 'legacy' | 'required' }
   /** Owner-selected leader handoff cut and visible warnings. */
   handoffConfig?: import('@agentistics/core').HandoffConfig
+  /** The person's global flow policy (`flowPolicy.ts`, read through `resolveFlowPolicy`). Written ONLY by
+   *  `/api/flow-policy` and `agentop flow-policy`; the generic PUT /api/preferences strips it. */
+  flowPolicy?: Record<string, unknown>
   /** Server-owned leadership check-in agendas, keyed by conversation id. */
   checkin?: Record<string, unknown>
   /** Live defaults for leader agendas without an individual override. */
