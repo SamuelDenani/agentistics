@@ -36,7 +36,7 @@ export interface RewindMenu {
 }
 
 const HEADER = /Restore and fork the conversation to the point before/
-const FOOTER = /Enter to continue · Esc to cancel/
+const FOOTER = /Enter to continue · Esc to cancel/i
 const MORE_ABOVE = /↑ \d+ more above/
 const MORE_BELOW = /↓ \d+ more below/
 const CURRENT = /^\(current\)$/

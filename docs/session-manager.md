@@ -453,6 +453,9 @@ which in a new folder is the trust dialog. So a send (composer, CLI, another ses
 `/rename`) waits up to 15 s, refuses on a dialog with nothing typed, and counts a session that ends
 on those keys as NOT delivered. A session-to-session send answers only with the real outcome.
 
+claude's dialog footers change between releases (2.1.352 lowercased all of them), so a footer is not
+the only guard: claude is typed into only while its own input box is on screen (`claudeInputBox`).
+
 Codex's reasoning effort is a `-c key=value` configuration override rather than a flag; it is not
 wired up because the key could not be verified from the CLI itself, and agentop does not guess flags.
 

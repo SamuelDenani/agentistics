@@ -267,7 +267,7 @@ export const APPROVAL_SPECS: Record<HarnessId, ApprovalSpec | null> = {
  * Absent for every other harness, because nobody has driven one.
  */
 const FREE_TEXT_LABEL: Partial<Record<HarnessId, RegExp>> = {
-  claude: /^type something\.?$/i,
+  claude: /^type something(?: else)?\.?$/i,
   // agy 1.4.6, 2026-10-23: `3` on `Write-in...` opened `Your answer:`, `mango` + Enter answered it.
   antigravity: /^write-in\.{0,3}$/i,
 }

@@ -20,7 +20,8 @@ import { dialogOnScreen } from './attention'
 import type { HarnessId } from '@agentistics/core'
 import { rulesFor } from './attention-rules'
 import { classifyCodexSendFailure, codexIsBlockingFrame } from './codex-send'
-import { promptSurfaceReady } from './initial-prompt'
+import { claudeInputBox } from './initial-prompt'
+import { inputFocusOf } from './input-focus'
 
 export type SendFailure = 'prompt' | 'ended' | 'unconfirmed'
 
@@ -74,7 +75,8 @@ export async function awaitTypablePane(
     const frame = await capture()
     if (promptIsBlocked(harness, frame)) return { state: 'dialog', frame }
     if (harness !== 'claude') return { state: 'ready', frame }
-    if (promptSurfaceReady(frame)) {
+    // A focus that left the box (agents list, detail view) is the send path's to bring back.
+    if (claudeInputBox(frame) || inputFocusOf(frame) !== 'input') {
       if (!waited || ++streak >= SURFACE_STREAK) return { state: 'ready', frame }
     } else {
       waited = true

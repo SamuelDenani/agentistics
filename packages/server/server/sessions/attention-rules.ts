@@ -33,10 +33,10 @@ import type { AttentionRules } from './types'
 
 export const ATTENTION_RULES: Record<HarnessId, AttentionRules | null> = {
   claude: {
-    probed: 'claude 2.1.231 + 2.1.232, 2026-08-13 and 2026-08-14',
+    probed: 'claude 2.1.231 + 2.1.232, 2026-08-13 and 2026-08-14; 2.1.352, 2027-01-01',
     approval: [
       // The startup/select component: the folder-trust dialog it opens with, and `/model`.
-      /Enter to confirm · Esc to cancel/,
+      /Enter to confirm · Esc to cancel/i,
       // **The PERMISSION prompt, and it is a DIFFERENT component with a different footer.** The
       // line above does not match it, which was measured the hard way on 2026-08-14: a live claude
       // 2.1.232 sitting on "Do you want to proceed?" reported `waiting`, and the prompt that was
@@ -52,6 +52,11 @@ export const ATTENTION_RULES: Record<HarnessId, AttentionRules | null> = {
       // The shared part is what is matched. `ctrl+e to explain` is offered only where there is a
       // command to explain, so keying on it would have missed every file edit.
       /Esc to cancel · Tab to amend/,
+      // 2.1.352 lowercased every footer and reordered two of them; captured live, 2027-01-01:
+      //   `tab to amend · ctrl+x r to report unwanted prompt · esc to cancel`  (permission)
+      //   `↑/↓ to navigate · enter to select · esc to cancel`                  (AskUserQuestion)
+      /tab to amend\b.*esc to cancel/,
+      /↑\/↓ to navigate · enter to select/,
       // **A THIRD component, with a third footer**, captured from a live `AskUserQuestion` on
       // 2026-08-14 (claude 2.1.232):
       //   `Enter to select · ↑/↓ to navigate · Esc to cancel`
