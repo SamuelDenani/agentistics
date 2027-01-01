@@ -42,6 +42,8 @@ export const COMMAND_USAGE: Readonly<Record<string, string>> = {
   workstream: `Usage:
   agentop workstream [ls] [--all] | show <ref> | new "<name>" | edit <ref> | archive <ref> | restore <ref>   (--json)
   Fields: --subject, --instructions, --repo (repeats), and --name on edit.${MORE}`,
+  'flow-policy': `Usage:
+  agentop flow-policy [show] | set <level|specialists|report|max-sessions> … | unset <name>   (--workstream W, --json)${MORE}`,
   session: `Usage:
   agentop session <harness> [-p "<prompt>"] [--bg] [--model M] [--effort E] [--cwd D] [--name N] [--task T]
                             [--role leader|worker|coordinator] [--workstream W]   a coordinator needs a workstream

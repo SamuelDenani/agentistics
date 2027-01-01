@@ -18,7 +18,7 @@ export interface WorkstreamCliIo {
   caller: () => Promise<{ id?: string; proven: boolean }>
 }
 
-async function defaultCaller(): Promise<{ id?: string; proven: boolean }> {
+export async function defaultCaller(): Promise<{ id?: string; proven: boolean }> {
   const [{ recoverCallerFromTree }, { resolveBackend }, { callerProof }] = await Promise.all([
     import('./cli-session'), import('./index'), import('./session-identity'),
   ])

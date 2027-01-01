@@ -186,6 +186,18 @@ describe('workstream doors', () => {
     expect(done.body.ok && 'workstream' in done.body && done.body.workstream.archivedAt).toBeTruthy()
   })
 
+  test('a session cannot change the policy, by route or by MCP', async () => {
+    for (const sender of [COORD, WORKER]) {
+      seed()
+      const route = await viaRoute(sender, 'POST', '/api/workstreams/Alpha', { policy: { specialists: 'aipe' } })
+      expect([route.status, route.body.ok ? undefined : route.body.code]).toEqual([403, 'person_only'])
+      const mcp = await viaMcp(sender, 'agentistics_workstream_edit', { ref: 'Alpha', policy: { specialists: 'aipe' } })
+      expect(mcp.isError).toBe(true)
+      expect(mcp.body).toEqual(route.body)
+      expect(readFileSync(file, 'utf8')).toBe(SEED)
+    }
+  })
+
   test('the person lists by GET', async () => {
     seed()
     const out = await viaRoute(null, 'GET', '/api/workstreams')

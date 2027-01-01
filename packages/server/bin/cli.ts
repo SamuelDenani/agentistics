@@ -116,6 +116,11 @@ if (command === 'mcp') {
   await new Promise<never>(() => {})
 }
 
+// Outside HELP on purpose: that literal is a pinned reference in `delivery/doors.lint.test.ts`.
+const FLOW_POLICY_HELP = `  flow-policy   the model per level, specialists and report cadence, global or per workstream
+                ('flow-policy show | set | unset')
+`
+
 const HELP = `
 Usage: agentop [command] [options]
 
@@ -271,7 +276,7 @@ Examples:
  */
 async function helpText(): Promise<string> {
   const { engineHelpSection } = await import('../server/engine/cli.ts')
-  return HELP.replace('__ENGINE_VERBS__', await engineHelpSection())
+  return HELP.replace('__ENGINE_VERBS__', await engineHelpSection()).replace(/^(?=  tasks )/m, FLOW_POLICY_HELP)
 }
 
 // ---------------------------------------------------------------------------
@@ -453,6 +458,15 @@ if (command === 'task') {
 if (command === 'workstream') {
   const { runWorkstream } = await import('../server/sessions/cli-workstream.ts')
   process.exit(await runWorkstream(args))
+}
+
+if (command === 'flow-policy') {
+  const { runFlowPolicy } = await import('../server/sessions/cli-flow-policy.ts')
+  const { flowPolicyDeps } = await import('../server/sessions/flow-policy-web.ts')
+  const { defaultCaller } = await import('../server/sessions/cli-workstream.ts')
+  const { roleSenderFromBody } = await import('../server/sessions/session-roles.ts')
+  const deps = flowPolicyDeps(await import('../server/preferences.ts'), await import('../server/sessions/workstream-store.ts'))
+  process.exit(await runFlowPolicy(args, { out: l => console.log(l), err: l => console.error(l), caller: defaultCaller, sender: roleSenderFromBody, deps }))
 }
 
 // ENTREGA.GARANTIDA S1c: `agentop evidence capture <url> [--out f]` — an API response in the exact shape `api-capture` accepts.
