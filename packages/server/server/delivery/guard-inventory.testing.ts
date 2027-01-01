@@ -162,8 +162,13 @@ export interface ReachInventory { base: string; writers: Record<string, string[]
  * workstream-store.ts` keeps `workstreams.json` with the existing `durableWrite` / `renameSynced` primitives and reads it with
  * `readFile`, so it adds one fs module and one helper entry and names the data dir three times. `backup/backup-plan.ts` gains one
  * TEXT reference, `.agentistics/workstreams.json`. No raw writer site, no task/delivery book reached.
+ *
+ * WORKSTREAM DOORS admission (2026-12-31, fork issue #11, approved by the repository owner): `sessions/workstream-web.ts` (the one
+ * workstream operation) and `sessions/cli-workstream.ts` (the CLI door) reach the workstream store, so each adds one helper
+ * entry. The pinned help text in `server/bin/cli.ts` (reach) is REPLACED by its new wording with the `workstream` line.
+ * No raw writer site, no new fs module, no task/delivery book reached.
  */
-export const R3_INVENTORY_DIGEST = 'b36aa2afa208bc08bae5bdd83b412fc2241c8c7d7c94fcfdb24006b3e562cbe0'
+export const R3_INVENTORY_DIGEST = '3b253fcbd6cabd3ad2c82b9dd388b6c4bbfead79a105c27a22be51e5aca8fafc'
 export function r3Inventory(): ReachInventory {
   const text = readFileSync(join(import.meta.dir, 'guard-inventory-r3.fixture.json'), 'utf8')
   if (digest(text) !== R3_INVENTORY_DIGEST) throw new Error('Historical guard inventory changed: the S2a r3 ceiling is pinned; a writer or a book reference may disappear, never be added')
@@ -224,6 +229,6 @@ export function helperInventory(sources: Readonly<Record<string, string>>, base 
 /** r5 pins existing helper reuse independently; new importers must never be added to this ceiling (one admission: VOICE TRANSCRIPTION, above). */
 export function helperCeiling(): Record<string, string[]> {
   const text = readFileSync(join(import.meta.dir, 'guard-helpers.fixture.json'), 'utf8')
-  if (digest(text) !== '400dba135ac936202c3c646dee3e3e64a220b35130e391614d35f62dc634075c') throw new Error('Historical raw-writer helper inventory changed: shrink only')
+  if (digest(text) !== 'fa3f404029070fb9415b3a2f3ae77509a083e460c6ee8e493a1121fc392367b1') throw new Error('Historical raw-writer helper inventory changed: shrink only')
   return JSON.parse(text)
 }
