@@ -869,7 +869,7 @@ const TOOLS: Tool[] = [
   {
     name: "agentistics_person_messages",
     description:
-      "List the latest messages the PERSON wrote in YOUR OWN conversation, each with the reference (`ref`) that agentistics_session_message kind=request takes. Briefings, messages from other sessions and agentistics notices are not listed. There is no way to read another session's messages. Needs a harness whose conversation agentistics can read.",
+      "List the latest messages the PERSON wrote to you, in YOUR OWN conversation or in those of the sessions you replaced by hand-off or reopen, each with the reference (`ref`) that agentistics_session_message kind=request takes. Briefings, messages from other sessions and agentistics notices are not listed. There is no way to read any other session's messages. Needs a harness whose conversation agentistics can read.",
     inputSchema: { type: "object", properties: {} },
   },
   {

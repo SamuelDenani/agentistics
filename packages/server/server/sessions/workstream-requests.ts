@@ -44,7 +44,7 @@ export type RequestRefusal =
 export const REQUEST_MESSAGES: Record<RequestRefusal, string> = {
   ref_required: 'kind=request needs `ref`, the reference of a message the person wrote (agentistics_person_messages).',
   wrong_direction: 'A request goes from a coordinator to its own leaders, or from a leader to its own workers. Nothing was delivered.',
-  ref_not_found: 'No message the person wrote in your conversation, and no request delivered to you, has that reference. Nothing was delivered.',
+  ref_not_found: 'No message the person wrote to your seat, and no request delivered to you, has that reference. Nothing was delivered.',
   not_from_person: 'That reference names a message the person did not write (a briefing, or another session or agentistics). Nothing was delivered.',
   conversation_unreadable: 'Your conversation cannot be read, so the reference cannot be checked. Nothing was delivered.',
   requests_unavailable: 'The requests file cannot be read or written. Nothing was delivered.',
@@ -91,21 +91,32 @@ function originsOf(rows: readonly RequestRow[], row: RequestRow): PromptOrigin[]
     .flatMap(r => (r.promptOrigin ? [r.promptOrigin] : []))
 }
 
-async function ownTurns(senderId: string, deps: RequestDeps, rows: readonly RequestRow[]) {
-  const row = rows.find(r => r.id === senderId)
-  if (!row?.conversationId) return null
-  const read = await deps.read(row)
-  if ('unavailable' in read) return null
-  return { conversationId: row.conversationId, turns: referenceableTurns(row.conversationId, read.turns, originsOf(rows, row)) }
+/**
+ * The turns of the conversations this seat has held: the sender's own, and those of the predecessors
+ * `currentLeaderId` resolves to it. A retired session resolves to its successor, so it gets only its own.
+ */
+async function seatTurns(senderId: string, deps: RequestDeps, rows: readonly RequestRow[]) {
+  const seat = rows.filter(r => r.id === senderId || currentLeaderId(rows, r.id) === senderId)
+  // A conversation nobody can name is one where a reference cannot be checked.
+  let unreadable = !seat.length || seat.some(r => !r.conversationId)
+  let readAny = false
+  const turns: Array<PersonMessage & { person: boolean; conversationId: string }> = []
+  for (const [conversationId, row] of new Map(seat.flatMap(r => (r.conversationId ? [[r.conversationId, r] as const] : [])))) {
+    const read = await deps.read(row)
+    if ('unavailable' in read) { unreadable = true; continue }
+    readAny = true
+    turns.push(...referenceableTurns(conversationId, read.turns, originsOf(rows, row)).map(t => ({ ...t, conversationId })))
+  }
+  return { turns: turns.sort((a, b) => a.at.localeCompare(b.at)), unreadable, readAny }
 }
 
-/** The person's latest messages in the caller's OWN conversation. There is no way to name another. */
+/** The person's latest messages to the caller's seat. There is no way to name a conversation. */
 export async function listPersonMessages(
   senderId: string, deps: RequestDeps,
 ): Promise<{ ok: true; messages: PersonMessage[] } | { ok: false; code: RequestRefusal; message: string }> {
-  const own = await ownTurns(senderId, deps, await deps.registry())
-  if (!own) return { ok: false, code: 'conversation_unreadable', message: REQUEST_MESSAGES.conversation_unreadable }
-  return { ok: true, messages: own.turns.filter(t => t.person).slice(-PERSON_MESSAGES_LIMIT).map(({ ref, at, text }) => ({ ref, at, text })) }
+  const seat = await seatTurns(senderId, deps, await deps.registry())
+  if (!seat.readAny) return { ok: false, code: 'conversation_unreadable', message: REQUEST_MESSAGES.conversation_unreadable }
+  return { ok: true, messages: seat.turns.filter(t => t.person).slice(-PERSON_MESSAGES_LIMIT).map(({ ref, at, text }) => ({ ref, at, text })) }
 }
 
 type Words = Pick<PersonRequest, 'ref' | 'text' | 'at' | 'conversationId'>
@@ -125,12 +136,11 @@ export async function prepareRequest(
   // First what was delivered to this seat (a successor's included): it needs no transcript to be read.
   let words: Words | undefined = stored.doc.requests.find(r => r.ref === ref && sameSeat(rows, r.to, senderId))
   if (!words) {
-    const own = await ownTurns(senderId, deps, rows)
-    if (!own) return { ok: false, code: 'conversation_unreadable' }
-    const hits = own.turns.filter(t => t.ref === ref)
+    const seat = await seatTurns(senderId, deps, rows)
+    const hits = seat.turns.filter(t => t.ref === ref)
     const hit = hits.find(t => t.person)
-    if (!hit) return { ok: false, code: hits.length ? 'not_from_person' : 'ref_not_found' }
-    words = { ref, text: hit.text, at: hit.at, conversationId: own.conversationId }
+    if (!hit) return { ok: false, code: hits.length ? 'not_from_person' : seat.unreadable ? 'conversation_unreadable' : 'ref_not_found' }
+    words = { ref, text: hit.text, at: hit.at, conversationId: hit.conversationId }
   }
   const now = new Date(deps.now()).toISOString()
   return {
