@@ -1004,6 +1004,12 @@
   "server/server/sessions/workstream-requests.ts": [
     "raw-writer-helper"
   ],
+  "server/server/sessions/cli-workstream.ts": [
+    "raw-writer-helper"
+  ],
+  "server/server/sessions/workstream-web.ts": [
+    "raw-writer-helper"
+  ],
   "server/server/sessions/session-surface-deps.ts": [
     "raw-writer-helper"
   ],
