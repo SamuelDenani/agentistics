@@ -91,6 +91,7 @@ its current target or that session's successor may move it.
   written down before anything is typed. Before a retry the id is looked for in the conversations it
   may have reached; if one cannot be read, or the target is working (the message may be queued), the
   answer is `delivery_unverified` and nothing is sent again.
+  Limit: text left unsubmitted in the target's input box is in no transcript, so a retry types it again.
 - If no session holds the seat, the result is kept and the next session that takes it is briefed with
   it: the successor of a leader or a coordinator, or a new coordinator of the workstream. A reopen
   carries no briefing, so there the sender sends it again. A briefing carries at most 3 results, each
