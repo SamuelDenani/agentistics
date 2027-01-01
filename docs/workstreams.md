@@ -25,9 +25,10 @@ instructions, one coordinator session at a time and the leaders it opened. The c
 
 ## AIPE specialists
 
-A workstream with `policy.specialists: "aipe"` lets its leaders open [AIPE](https://github.com/blpsoares/aipe)
+A workstream whose resolved flow policy says `specialists: "aipe"` (its own, else the person's global
+one) lets its leaders open [AIPE](https://github.com/blpsoares/aipe)
 agents as ordinary workers. There is no new role, and agentistics never runs AIPE nor reads or writes
-its files. Nothing sets the policy yet but the file itself.
+its files.
 
 The leader's briefing gets one extra paragraph (`AIPE_LEADER_LINE`):
 

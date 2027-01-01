@@ -20,6 +20,7 @@ import { ensureSpawnRole, storedRoleFor } from './session-roles'
 import { mutateWorkstreams, newWorkstreamId, workstreamBriefing } from './workstream-store'
 import { asksForAipe, specialistSourceOfTask } from './specialists'
 import { openTaskStore } from './task-source'
+import { updatePreferences } from '../preferences'
 import { resetHostWhich, restoreHostWhich, setHostWhichForTests } from '../host-which'
 import { isolateAgentEnv } from './agent-env.testing'
 import type { ManagedSession, SessionBackend } from './types'
@@ -36,7 +37,8 @@ const args = process.argv.slice(2)
 const journey = args[args.indexOf('--journey') + 1]
 const agents = JSON.parse(process.env.FAKE_AIPE_AGENTS)
 const run = argv => {
-  const r = Bun.spawnSync(['agentop', ...argv])
+  // By path: a briefing puts the user's bin directories first on PATH, where a real agentop may live.
+  const r = Bun.spawnSync([import.meta.dir + '/agentop', ...argv])
   if (r.exitCode !== 0) { console.error(r.stderr.toString() + r.stdout.toString()); process.exit(1) }
   return r.stdout.toString()
 }
@@ -76,7 +78,10 @@ afterAll(() => {
   resetHarnessAvailability(); resetHostWhich()
   rmSync(bin, { recursive: true, force: true })
 })
-afterEach(() => { __setSessionBackendForTest(null); restoreHostWhich() })
+afterEach(async () => {
+  __setSessionBackendForTest(null); restoreHostWhich()
+  await updatePreferences(() => ({ flowPolicy: undefined }))
+})
 
 async function quiet<T>(fn: () => Promise<T>): Promise<T> {
   const log = console.log, err = console.error
@@ -147,7 +152,7 @@ async function dispatch(leader: string, journey: string, names: string[]): Promi
     },
   })
   try {
-    const child = Bun.spawn(['aipe', 'session', 'dispatch', '--journey', journey], {
+    const child = Bun.spawn([join(bin, 'aipe'), 'session', 'dispatch', '--journey', journey], {
       env: { ...process.env, AGENTOP_MANAGED_ID: leader, FAKE_AIPE_AGENTS: JSON.stringify(agents), FAKE_AGENTOP_URL: agentop.url.href },
       stdout: 'pipe', stderr: 'pipe',
     })
@@ -161,8 +166,12 @@ async function dispatch(leader: string, journey: string, names: string[]): Promi
 const BASE: ContextInput = { sessionId: 's1', cwd: '/w', now: 0, role: 'leader', coordinator: { id: 'c1', workstream: 'W' } }
 
 describe('the leader paragraph', () => {
-  test('only `specialists: aipe` asks for AIPE', () => {
-    expect([{ specialists: 'aipe' }, { specialists: 'loopwright' }, { specialists: 'none' }, {}].map(asksForAipe)).toEqual([true, false, false, false])
+  test('only a resolved `specialists: aipe` asks for AIPE', () => {
+    const own = [{ specialists: 'aipe' }, { specialists: 'loopwright' }, { specialists: 'none' }, {}]
+    expect(own.map(p => asksForAipe(undefined, p))).toEqual([true, false, false, false])
+    // The global policy answers only where the workstream says nothing valid.
+    expect(own.map(p => asksForAipe({ specialists: 'aipe' }, p))).toEqual([true, false, false, true])
+    expect(asksForAipe({ specialists: 'aipe' }, { specialists: 'bogus' })).toBe(true)
   })
 
   test('only a task titled `aipe/<journey>` is AIPE\'s', () => {
@@ -196,6 +205,16 @@ describe('the leader paragraph', () => {
       await workstream(coordinator, policy, [leader])
       expect(await workstreamBriefing('leader', { predecessorId: leader }, backend))
         .toEqual({ coordinator: { id: `conv-${coordinator}`, workstream: expect.any(String) } })
+    }
+  })
+
+  test('the global policy reaches a workstream that names none, and the workstream can refuse it', async () => {
+    await updatePreferences(() => ({ flowPolicy: { specialists: 'aipe' } }))
+    const coordinator = await session('global-coord', 'coordinator')
+    for (const [name, policy, told] of [['global-unset', {}, 'aipe'], ['global-none', { specialists: 'none' }, undefined]] as const) {
+      const leader = await session(name, 'leader')
+      await workstream(coordinator, policy, [leader])
+      expect((await workstreamBriefing('leader', { predecessorId: leader }, backend)).specialists).toBe(told)
     }
   })
 
@@ -272,6 +291,20 @@ test('a leader a coordinator opens by batch gets the paragraph too', async () =>
   await workstream(coordinator, { specialists: 'aipe' })
   process.env.AGENTOP_MANAGED_ID = coordinator
   const cmd = parseSessionArgs(['batch', '--task', 'ws work', '--force', '--role', 'leader', '--session', `claude@${mkdtempSync(join(bin, 'worktree-'))}: x`])
+  if (cmd.kind !== 'batch') throw new Error('not a batch')
+  const before = new Set((await readRegistry()).map(r => r.id))
+  __setSessionBackendForTest(backend)
+  expect(await quiet(() => batch(cmd, backend, { provesCaller: async () => true }))).toBe(0)
+  const leader = (await readRegistry()).find(r => !before.has(r.id))!
+  expect(spawned.get(leader.id)).toContain('aipe session dispatch --journey')
+})
+
+test('a batch-opened leader gets the paragraph from the global policy', async () => {
+  await updatePreferences(() => ({ flowPolicy: { specialists: 'aipe' } }))
+  const coordinator = await session('global-batch-coord', 'coordinator')
+  await workstream(coordinator, {})
+  process.env.AGENTOP_MANAGED_ID = coordinator
+  const cmd = parseSessionArgs(['batch', '--task', 'global ws work', '--force', '--role', 'leader', '--session', `claude@${mkdtempSync(join(bin, 'worktree-'))}: x`])
   if (cmd.kind !== 'batch') throw new Error('not a batch')
   const before = new Set((await readRegistry()).map(r => r.id))
   __setSessionBackendForTest(backend)
