@@ -99,6 +99,11 @@ its current target or that session's successor may move it.
   it: the successor of a leader or a coordinator, or a new coordinator of the workstream. A reopen
   carries no briefing, so there the sender sends it again. A briefing carries at most 3 results, each
   cut at 4000 characters; the whole text stays in the file.
+  Limit: the briefed session claims the result before it is launched. If the server dies (or, from the
+  web door, the start throws) before that launch is settled, the result stays `returned` with a
+  `briefed` attempt. No later session is briefed with it and a retry answers `delivery_unverified`,
+  because a briefing cannot be looked for in a transcript, so nothing is ever sent twice. Read the text
+  in `workstream-requests.json` under its request id.
 
 | Code | When |
 |---|---|

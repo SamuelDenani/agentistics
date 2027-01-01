@@ -278,6 +278,15 @@ describe('agentop session: the coordinator', () => {
     expect((await read(ws)).leaderSessionIds).toHaveLength(1)
   })
 
+  // The board-filing refusal needs a write that fails mid-spawn, so this is read off the source.
+  test('every refusal of the web door after the claim gives the kept results back', async () => {
+    const source = await Bun.file(join(import.meta.dir, '..', 'cli-start.ts')).text()
+    const claimed = source.slice(source.indexOf('.keptResultsFor('), source.indexOf('await kept.settle((!!planned'))
+    const beforeEachRefusal = claimed.split(/return \{\s*ok: false/).slice(0, -1)
+    expect(beforeEachRefusal.length).toBeGreaterThan(5)
+    expect(beforeEachRefusal.filter(code => !/kept\.settle\(false\)|abandon\(\)/.test(code))).toEqual([])
+  })
+
   test('the web/VS Code door: no coordinator, and a coordinator opens a leader in its workstream', async () => {
     const ws = await workstream('web')
     expect((await run(one('--role', 'coordinator', '--workstream', ws))).result).toBe(0)

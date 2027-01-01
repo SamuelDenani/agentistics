@@ -2438,6 +2438,7 @@ export async function spawnManaged(req: {
     const { configureSpawn } = await import('./sessions/spawn-configuration')
     const configuration = await configureSpawn({ taskId: req.contextTaskId, subtaskId: req.contextSubtaskId }, { id, conversationId: bornLink?.conversationId })
     if (!configuration.ready) {
+      await kept.settle(false)
       await removeSession(id)
       return { ok: false, configuration, message: `Not started: board filing pending (${configuration.pending.map(p => p.reason).join('; ')}).` }
     }
