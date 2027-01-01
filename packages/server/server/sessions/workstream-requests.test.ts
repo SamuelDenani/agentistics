@@ -403,3 +403,9 @@ describe('the fixed Nay conversation, above the coordinators', () => {
     }
   })
 })
+
+test('the delivered request says requestId is for the final handback only', async () => {
+  const { requestBody } = await import('./workstream-requests')
+  const body = requestBody({ id: 'rq-1', ref: 'om-1', from: 'abc', text: 't', at: 'now' } as never)
+  expect(body).toContain('goes without requestId')
+})

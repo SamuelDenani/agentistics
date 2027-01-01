@@ -32,6 +32,13 @@ export function flowsExperimentalOn(env: Record<string, string | undefined> = pr
   return env.AGENTISTICS_FLOWS === '1'
 }
 
+/** The 403 sentence of `/api/flows/*` while the flag is off. A refused wait has to name what to do instead. */
+export function flowsOffSentence(pathname: string): string {
+  return pathname === '/api/flows/wait'
+    ? 'agentistics_wait is experimental and off on this machine (AGENTISTICS_FLOWS). Do not poll: end your turn. The handback of a worker is typed into your session and wakes you.'
+    : 'experimental desligado: AGENTISTICS_FLOWS'
+}
+
 export const EXPERIMENTAL_SENTENCE = {
   en: 'The native Agentistics harness is still in development and is not available in this version.',
   pt: 'O harness nativo do Agentistics ainda está em desenvolvimento e não está disponível nesta versão.',

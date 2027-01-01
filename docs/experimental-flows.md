@@ -67,6 +67,9 @@ got new work after its final handback. Held in memory; nothing known is `ok: fal
 A `agentistics_wait` handback condition takes an optional `match` (case-insensitive substring of the handback
 text). Without it the wait fires on any handback from that session, as before.
 
+With `AGENTISTICS_FLOWS` off, a wait is refused with the alternative: end the turn, because a worker's handback is typed
+into the leader's session and wakes it.
+
 Known experimental limits: waiting-poll history is process-local and its freshness
 still needs refinement; handback evidence is supplied by the caller; cleanup only
 previews. Independent QA and owner validation are required before release.

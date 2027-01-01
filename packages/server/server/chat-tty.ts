@@ -2,11 +2,21 @@ import path from 'node:path'
 import { agentisticsMcpLaunch, CANONICAL_MCP_NAME, sameMcpLaunch, staleAgentisticsMcps, type StaleMcp } from './mcp-launch'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { HOME_DIR } from './config'
+import { defaultDataDir, resolvedDataDir } from './data-dir'
 import { mayRegisterHarnessMcp } from './mcp-registration'
 import { SERVICES } from './runtime-profile'
 
 
-export const NAY_CHAT_DIR = path.join(HOME_DIR, '.agentistics', 'nay-chat')
+const DATA_FOLDER = path.basename(defaultDataDir(''))
+
+/**
+ * Nay's directory, inside THIS instance's data dir — under HOME a second instance overwrote the first one's.
+ * `isNayCwd` recognises Nay by `.agentistics/nay-chat`, so a data dir of another name gets that level added.
+ */
+export const nayDirOf = (dataDir: string): string =>
+  path.join(dataDir, path.basename(dataDir) === DATA_FOLDER ? '' : DATA_FOLDER, 'nay-chat')
+
+export const NAY_CHAT_DIR = nayDirOf(resolvedDataDir())
 
 export type ChatMessage = { role: 'user' | 'assistant'; content: string }
 
@@ -205,10 +215,9 @@ export function buildNaySettings() {
 }
 
 export async function ensureNayChat(port: number): Promise<void> {
-  const claudeMd = NAY_CLAUDE_MD.replace(
-    /http:\/\/localhost:\d+/g,
-    `http://localhost:${port}`,
-  )
+  const claudeMd = NAY_CLAUDE_MD
+    .replace(/http:\/\/localhost:\d+/g, `http://localhost:${port}`)
+    .replaceAll(`~/${DATA_FOLDER}/nay-chat`, NAY_CHAT_DIR)
   const dotClaude = path.join(NAY_CHAT_DIR, '.claude')
   await mkdir(dotClaude, { recursive: true })
   await writeFile(path.join(NAY_CHAT_DIR, 'CLAUDE.md'), claudeMd)

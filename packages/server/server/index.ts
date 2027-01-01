@@ -1346,8 +1346,8 @@ async function handleRequestInner(req: Request, server: Server<WSData>): Promise
     // Experimental deterministic flows. The engine owns execution and durable run records;
     // this thin host door only applies the flag/build gates and forwards typed requests.
     if (url.pathname === '/api/flows' || url.pathname.startsWith('/api/flows/')) {
-      const { flowsExperimentalOn } = await import('./native-gate')
-      if (!flowsExperimentalOn()) return json({ error: 'experimental', sentence: 'experimental desligado: AGENTISTICS_FLOWS' }, 403)
+      const { flowsExperimentalOn, flowsOffSentence } = await import('./native-gate')
+      if (!flowsExperimentalOn()) return json({ error: 'experimental', sentence: flowsOffSentence(url.pathname) }, 403)
       await loadEngine()
       const flowApi = engine()?.flows
       if (!flowApi) return json({ error: 'official_build', sentence: 'fluxos exigem o build oficial' }, 501)
