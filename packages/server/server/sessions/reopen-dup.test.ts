@@ -20,7 +20,7 @@ const backend = {
   id: 'tmux', unavailable: async () => undefined,
   spawn: async ({ id }: { id: string }) => { created.push(id); alive.add(id) },
   list: async () => [...alive].map(id => ({ id, alive: true, attached: false, createdMs: Date.now() })),
-  capture: async () => [], kill: async () => true,
+  capture: async () => ['─'.repeat(40), '❯ ', '─'.repeat(40)], kill: async () => true,
   sendText: async (id: string, text: string) => { delivered.push([id, text]); return true },
   attachCommand: () => [], detachHint: async () => 'test',
 } as unknown as SessionBackend
