@@ -20,7 +20,9 @@ engine:
 ```
 
 - **What makes a session "Nay" is its directory.** `isNayCwd` (`@agentistics/core`, `nay.ts`)
-  recognises `~/.agentistics/nay-chat`; there is no extra registry field.
+  recognises `~/.agentistics/nay-chat`; there is no extra registry field. The directory is per instance: `<AGENTISTICS_DIR>/nay-chat`
+  (`~/.agentistics/nay-chat` by default; a data dir not named `.agentistics` gets that level added, so
+  `isNayCwd` still holds).
 - **It runs every check a session start makes** (harness on PATH, memory admission, launch
   settling), because it is `runFleetSpawn` with the directory fixed.
 - **What it starts with** — the assistant, model and reasoning effort — comes from the dock's
