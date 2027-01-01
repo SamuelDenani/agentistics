@@ -626,6 +626,8 @@ const ALWAYS: string[] = [
   '.agentistics/event-subscriptions.json',
   // The workstreams: names, subjects and instructions a person wrote. Nothing regenerates them.
   '.agentistics/workstreams.json',
+  // Which session is the one fixed Nay conversation (`sessions/nay-fixed.ts`). Nothing regenerates it.
+  '.agentistics/nay-fixed.json',
   // Mobile device endpoints and public subscription keys are user configuration needed to restore push
   // delivery. The VAPID private signing key is separate and excluded above as sealed credential material.
   '.agentistics/mobile-push-subscriptions.json',

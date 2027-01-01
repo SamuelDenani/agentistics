@@ -32,7 +32,10 @@ const defaultHandoffDeps = async (): Promise<HandoffDeps> => ({
   patchMany: patchSessions,
   recordLink: (await import('./handoff-relay-io')).recordHandoffLink,
   now: Date.now,
-  replaceSession: (await import('./workstream-store')).replaceSession,
+  replaceSession: async (oldId, newId) => {
+    await (await import('./workstream-store')).replaceSession(oldId, newId)
+    await (await import('./nay-fixed')).replaceFixedSession(oldId, newId)
+  },
 })
 
 async function followInWorkstream(d: HandoffDeps, oldId: string, newId: string): Promise<void> {

@@ -743,6 +743,9 @@
     "server/server/sessions/native-notes.ts": [
       "module:fs/promises"
     ],
+    "server/server/sessions/nay-fixed.ts": [
+      "module:fs/promises"
+    ],
     "server/server/sessions/workstream-store.ts": [
       "module:fs/promises"
     ],

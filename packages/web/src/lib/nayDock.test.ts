@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   clampPanelSize, closeWindow, detachSession, dockSession, minimizeWindow, openSession,
   parseDockState, pruneDock, resizePanel, PANEL_MIN, type DockState,
+  withoutSession,
 } from './nayDock'
 
 const vp = { w: 1440, h: 900 }
@@ -177,5 +178,17 @@ describe("the dock's Sessões tab draws folders under the workspace's rules", ()
     const narrowing = listNarrowed({ activeOnly: dockActiveOnly(false, false), query: '', valueFiltered: 10, total: 10 })
     expect(folderCountLabel(0, 87, narrowing)).toBe('0/87')
     expect(folderFold({ storedFolded: false, openedDimmed: false, narrowing, searching: false, shownCount: 0 }).dimmed).toBe(true)
+  })
+})
+
+describe('withoutSession', () => {
+  test('the page that shows a session takes it off the dock, panel and window, without losing the stored state', () => {
+    const win = { id: 'a', x: 0, y: 0, w: 1, h: 1, minimized: false, z: 1 }
+    const state = { open: true, panelSession: 'a', windows: [win, { ...win, id: 'b' }] }
+    const shown = withoutSession(state, id => id === 'a')
+    expect(shown.panelSession).toBeNull()
+    expect(shown.windows.map(w => w.id)).toEqual(['b'])
+    expect(state.windows).toHaveLength(2)
+    expect(state.panelSession).toBe('a')
   })
 })

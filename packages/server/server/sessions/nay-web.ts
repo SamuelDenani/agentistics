@@ -49,7 +49,7 @@ export async function startNaySession(
   deps: NaySpawnDeps,
   req: NayLaunchRequest = {},
   /** PLAN.ACCOUNTS D3: the server's verdict on the request's session proof (`markCallerVerified`). */
-  caller: { callerVerified?: boolean; localShell?: boolean } = {},
+  caller: { callerVerified?: boolean; localShell?: boolean; queue?: false } = {},
 ): Promise<FleetSpawnResponse & { launch?: NayLaunch }> {
   const persona = deps.persona ? await deps.persona() : { responder: 'analytics' as const, cwd: NAY_CHAT_DIR, label: 'Nay', mcpEnabled: true }
   if (persona.responder === 'analytics') await deps.ensureDir()
@@ -60,6 +60,7 @@ export async function startNaySession(
     cwd: persona.cwd, label: persona.responder === 'analytics' ? label(deps.now(), lang) : persona.label, ...launch,
     ...(persona.responder === 'own-agent' ? { mcp: persona.mcpEnabled } : {}),
     ...(caller.callerVerified === true ? { callerVerified: true } : {}),
+    ...(caller.queue === false ? { queue: false } : {}),
   }, { localShell: caller.localShell })
   if (!out.ok || !out.id) return out
   // Filing is a convenience on top of a session that already exists: a failed write must not turn a
@@ -72,6 +73,14 @@ export async function startNaySession(
 
 const groupsOf = (groups: { id: string; name: string; sessionKeys: string[]; parentId?: string; hidden?: boolean }[] | undefined): SessionUserGroupsValue =>
   ({ groups: (groups ?? []).map(g => ({ ...g, sessionKeys: [...g.sessionKeys] })) })
+
+/** The ended fixed conversation goes to "Nay › Inativas" (`nay-fixed.ts`, Start over). */
+export async function fileNayEnded(key: string): Promise<void> {
+  await updatePreferences(cur => {
+    const plan = planNayPlacement(groupsOf(cur.sessionGroups?.groups), cur.pinnedSessions ?? [], [{ key, running: false }])
+    return plan.changed ? { sessionGroups: { groups: plan.groups.groups }, pinnedSessions: plan.pins } : undefined
+  })
+}
 
 export function defaultNayDeps(port: number): NaySpawnDeps {
   return {

@@ -1,4 +1,5 @@
 import { EngineSurfaceButtons } from './components/EngineSurfaceButtons'
+import { setNayPageOffered } from './lib/nayFixed'
 import { useUsageTelemetry } from './lib/usageTelemetry'
 import { EngineSurfaceHost } from './components/EngineSurfaceHost'
 import { BrowserDrawer } from './components/browser/BrowserDrawer'
@@ -881,7 +882,7 @@ export default function AppLayout() {
   // Pages that render their OWN filter bar(s) and must not get the header's as well. `/custom`
   // embeds one; `/compare?mode=filter` owns two, and three bars on one screen is not a page.
   // A page an optional host slot adds where the metric filters and totals act on nothing: no filter strip. Never locally.
-  const isPlainChrome = hostPlainChrome(location.pathname)
+  const isPlainChrome = hostPlainChrome(location.pathname) || location.pathname === '/nay'
   const isCustomPage =
     location.pathname === '/custom'
     || (location.pathname === '/compare' && new URLSearchParams(location.search).get('mode') === 'filter')
@@ -1145,6 +1146,9 @@ export default function AppLayout() {
   // Only the sessions workspace offers the handle, but whatever it is dragged to applies to both.
   const liveAsideWidth = asideWidth
   const inSessionsWorkspace = isSessionsWorkspace(location.pathname)
+  // `/nay` is one conversation filling the window: framed like the workspace, not like a document.
+  const isNayPage = location.pathname === '/nay'
+  const isAppPane = inSessionsWorkspace || isNayPage
   // The session list has its OWN filters: the Filtros menu on Sessions edits these and nothing
   // else, and the top bar's metric filters never reach the list or the floating chat.
   const [listFilters, setListFilters] = useState<Filters>(SESSION_LIST_FILTERS)
@@ -1191,9 +1195,9 @@ export default function AppLayout() {
    */
   // Read once — a query string does not change under the app.
   const [probeOn] = useState(keyboardProbeOn)
-  const standaloneH = useStandaloneHeight(isMobile && inSessionsWorkspace)
+  const standaloneH = useStandaloneHeight(isMobile && isAppPane)
 
-  const lockViewport = isMobile && inSessionsWorkspace
+  const lockViewport = isMobile && isAppPane
   useEffect(() => {
     if (!lockViewport) return
     const root = document.documentElement
@@ -2169,6 +2173,9 @@ export default function AppLayout() {
     if (o.install) void startUpgrade(versionAnswer.latest, lang === 'pt' ? 'pt' : 'en')
   }, [versionAnswer, lang])
   const nayOffered = hostSession?.capabilities?.localChat !== false && chatOffered
+  // The fixed conversation also reopens and ends sessions, which takes the host power.
+  const nayPageOffered = nayOffered && hostSession?.capabilities?.localShell !== false
+  useEffect(() => { setNayPageOffered(nayPageOffered) }, [nayPageOffered])
   const renderUpdatePrompt = promptVisible && versionAnswer
     ? (placement: UpdateCardPlacement) => (
         <HiddenWhileAreaSheetOpen>
@@ -3510,7 +3517,7 @@ export default function AppLayout() {
   /* Footer — dashboard only. The sessions workspace is an application pane that fills the
           window exactly and scrolls inside itself; a marketing footer under a terminal is a strip
           of links nobody can reach without first scrolling a pane that does not scroll. */
-  const pageFooter = inSessionsWorkspace ? null : (
+  const pageFooter = isAppPane ? null : (
       <footer style={{
         borderTop: '1px solid var(--border)',
         // Inside the desktop page panel the footer is part of the panel's surface; on a phone it
@@ -3685,7 +3692,7 @@ export default function AppLayout() {
       // Everywhere else it stays, because a short page still has to fill the window.
       // The DESKTOP dashboard is on the board as well: its page scrolls inside its own panel, so
       // the root is a window-sized frame there too, never a document that grows.
-      ...(inSessionsWorkspace || !isMobile ? {} : { minHeight: 'calc(100vh / var(--ui-zoom, 1))' }),
+      ...(isAppPane || !isMobile ? {} : { minHeight: 'calc(100vh / var(--ui-zoom, 1))' }),
       // The REAL cause of the session pane's header/composer "scrolling away" and landing at the
       // wrong spot: `<main>` below sets an explicit `height` for the sessions workspace, but a flex
       // item with `flex: 1 1 0%` computes its used size from the flex algorithm, not from its own
@@ -3768,11 +3775,11 @@ export default function AppLayout() {
       // A home-screen app on iOS can come back from the keyboard with `100dvh` short by about the
       // status bar, leaving a black band under the bottom bar (owner, 2026-10-04). Held at the
       // screen's height then — `useStandaloneHeight` / `lib/standaloneHeight.ts`.
-      height: inSessionsWorkspace || !isMobile ? (standaloneH !== null ? `${standaloneH}px` : 'calc(100dvh / var(--ui-zoom, 1))') : undefined,
+      height: isAppPane || !isMobile ? (standaloneH !== null ? `${standaloneH}px` : 'calc(100dvh / var(--ui-zoom, 1))') : undefined,
       // Only on the LIST. With a session open the bar is not rendered at all (see its own note),
       // so reserving its band would leave a strip of nothing under the composer — the same
       // mismatch the old subtraction made, seen from the other side.
-      ...(inSessionsWorkspace && isMobile && !sessionOpen
+      ...(isAppPane && isMobile && !sessionOpen
         ? { paddingBottom: 'var(--mobile-nav-h)' }
         : {}),
       background: 'var(--bg-base)', display: 'flex', flexDirection: 'column',
@@ -4063,7 +4070,7 @@ export default function AppLayout() {
           past the fold. So the two get different frames rather than one frame with the sessions
           case fighting a max-width, a page-level scroll and a footer it has no use for. */}
       <main style={
-        inSessionsWorkspace
+        inSessionsWorkspace || (isNayPage && isMobile)
           ? {
               width: '100%', boxSizing: 'border-box', flex: 1, minWidth: 0,
               // The exact window minus the fixed strip. This is only correct because the filters
@@ -4112,7 +4119,7 @@ export default function AppLayout() {
             }
       }>
         {hostPageBanner(lang === 'pt' ? 'pt' : 'en', location.pathname)}
-        <PageRouteFrame compact={inSessionsWorkspace || isMobile} scrollRef={pageScrollRef}
+        <PageRouteFrame compact={isAppPane || isMobile} scrollRef={pageScrollRef}
           maxWidth={pageMaxWidth(location.pathname)} footer={pageFooter}
           before={<>
             {!inSessionsWorkspace && !isMobile && fleetOpen && dashboardTopBar && (

@@ -622,6 +622,12 @@
       "ident:AGENTISTICS_DATA_DIR",
       "ident:AGENTISTICS_DATA_DIR"
     ],
+    "server/server/sessions/nay-fixed.ts": [
+      "ident:AGENTISTICS_DATA_DIR",
+      "ident:AGENTISTICS_DATA_DIR",
+      "ident:AGENTISTICS_DATA_DIR",
+      "ident:AGENTISTICS_DATA_DIR"
+    ],
     "server/server/sessions/workstream-store.ts": [
       "ident:AGENTISTICS_DATA_DIR",
       "ident:AGENTISTICS_DATA_DIR",
@@ -698,7 +704,8 @@
       "text:A legacy copy of the agentistics preferences that sits under the Claude directory and may still hold a legacy `team.token` bearer token written by an older version. The staged `.agentistics/preferences.json` travels instead (see ALWAYS); this copy is not staged, so it would carry the token verbatim.",
       "text:nothing — `.agentistics/preferences.json` is the authoritative copy",
       "text:referring into `.agentistics/content`. Not carried either: that content is itself a `secret` ",
-      "text:.agentistics/workstreams.json"
+      "text:.agentistics/workstreams.json",
+      "text:.agentistics/nay-fixed.json"
     ],
     "server/server/backup/backup-store.ts": [
       "ident:AGENTISTICS_DATA_DIR",

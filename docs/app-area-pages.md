@@ -25,7 +25,7 @@ identity. Loading, unavailable and stale fleet states never claim an empty fleet
 
 These URLs remain unchanged for bookmarks and deep links. The desktop tree, rail, search and
 mobile sheet resolve them to Sessions; there is no separate top-level Leadership entry. Sessions
-lists the session workspace, followed by Leaders, Check-ins, Hand-offs, Autonomous mode and Channels. Clicking
+lists the session workspace and Nay (`/nay`, the one fixed Nay conversation, see `docs/nay.md`), followed by Leaders, Check-ins, Hand-offs, Autonomous mode and Channels. Clicking
 the Sessions area header expands or collapses its list; the List subpage opens `/sessions`. On desktop,
 clicking a group icon in the collapsed menu expands the menu and opens that group's list without
 navigating or changing other groups' open state. Enter and Space do the same; focus and scrolling

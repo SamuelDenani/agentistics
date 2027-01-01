@@ -992,6 +992,15 @@
   "server/server/sessions/session-roles.ts": [
     "raw-writer-helper"
   ],
+  "server/server/sessions/nay-fixed.ts": [
+    "raw-writer-helper"
+  ],
+  "web/src/lib/nayFixed.ts": [
+    "raw-writer-helper"
+  ],
+  "web/src/pages/NayPage.tsx": [
+    "raw-writer-helper"
+  ],
   "server/server/sessions/workstream-store.ts": [
     "raw-writer-helper"
   ],

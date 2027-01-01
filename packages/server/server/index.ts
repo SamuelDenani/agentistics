@@ -3643,12 +3643,22 @@ async function handleRequestInner(req: Request, server: Server<WSData>): Promise
       const res = await handleAccountSwitchRoute(req, url, CORS_HEADERS)
       if (res) return res
     }
-    if (url.pathname === '/api/fleet/nay' && req.method === 'POST') {
+    // `/api/fleet/nay/fixed` is the ONE fixed conversation (`sessions/nay-fixed.ts`): same gates, persona
+    // and defaults; GET says which session it is, POST opens it (`fresh` starts it over).
+    const fixedNay = url.pathname === '/api/fleet/nay/fixed' && (req.method === 'GET' || req.method === 'POST')
+    if (fixedNay || (url.pathname === '/api/fleet/nay' && req.method === 'POST')) {
       if (!chatAllowed(CAPS.localChat, (await readPreferences()).chatEnabled)) return chatDisabledResponse(CORS_HEADERS)
       try {
         const { fleetLang } = await import('./sessions/fleet-web')
         const { startNaySession, defaultNayDeps } = await import('./sessions/nay-web')
         const { spawnAccountStatus } = await import('./sessions/spawn-account')
+        const lang = fleetLang(url.searchParams.get('lang'))
+        if (fixedNay && req.method === 'GET') {
+          const { readNayFixed } = await import('./sessions/nay-fixed')
+          const { readRegistry } = await import('./sessions/registry')
+          const view = await readNayFixed(lang, { rows: readRegistry })
+          return json(view, view.ok ? 200 : view.error === 'read_only' ? 409 : 503)
+        }
         // The create picker's choice, if any. Shape-checked by `planNayLaunch`; an absent body reads as
         // "use the Settings -> Chat defaults".
         const read = await readJsonLimited<Record<string, unknown> | null>(req, 4096).catch(() => null)
@@ -3659,16 +3669,23 @@ async function handleRequestInner(req: Request, server: Server<WSData>): Promise
         const { verifySessionIdentity } = await import('./sessions/session-identity')
         const proof: { session?: unknown; callerVerified?: unknown } = { session: body?.session }
         const callerVerified = await markCallerVerified(proof, verifySessionIdentity)
-        const out = await startNaySession(fleetLang(url.searchParams.get('lang')), defaultNayDeps(PORT), {
-          harness: body?.harness, model: body?.model, effort: body?.effort,
-        }, { callerVerified, localShell: CAPS.localShell })
+        const request = { harness: body?.harness, model: body?.model, effort: body?.effort }
+        const access = { callerVerified, localShell: CAPS.localShell }
+        let out: Awaited<ReturnType<typeof startNaySession>> & { error?: string }
+        if (fixedNay) {
+          const { openNayFixed, defaultNayFixedDeps } = await import('./sessions/nay-fixed')
+          const start = () => startNaySession(lang, defaultNayDeps(PORT), request, { ...access, queue: false })
+          out = await openNayFixed(lang, {
+            fresh: body?.fresh === true, ...(typeof body?.current === 'string' ? { current: body.current } : {}),
+          }, await defaultNayFixedDeps(lang, access, start)) as typeof out
+        } else out = await startNaySession(lang, defaultNayDeps(PORT), request, access)
         if (out.code === 'harness_out_of_scope') {
           const refused = harnessOutOfScope(out.harness ?? '')!
           void writeAudit({ action: 'capability.denied', ip: clientIp, meta: { path: url.pathname, kind: 'harness', harness: out.harness ?? '', reason: 'harness_out_of_scope' } })
           return new Response(refused.body, { status: refused.status, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } })
         }
         return new Response(JSON.stringify(out), {
-          status: out.code === 'memory_budget' ? 409 : out.code ? spawnAccountStatus(out.code) : 200,
+          status: out.error === 'unreadable' ? 503 : out.error || out.code === 'memory_budget' ? 409 : out.code ? spawnAccountStatus(out.code) : 200,
           headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
         })
       } catch (err) {
