@@ -53,12 +53,15 @@ A coordinator or a leader passes a person's request down by reference, never in 
 (`server/sessions/workstream-requests.ts`, `person-messages.ts`).
 
 1. `agentistics_person_messages` (`POST /api/person-messages`) lists the person's latest 20 messages
-   in the caller's own conversation, each with a ref: `om-` plus a hash of the conversation, the time
-   and the full text. A turn with no time cannot be referenced.
+   to the caller's seat, each with a ref: `om-` plus a hash of the conversation, the time and the full
+   text. A turn with no time cannot be referenced. The seat's conversations are the caller's own and
+   those of the sessions it replaced (the hand-off and reopen links that `currentLeaderId` follows to
+   the caller), and no other. A replaced session keeps only its own.
 2. `agentistics_session_message` with `kind: "request"`, `to`, `ref` and an optional `note`. There is
    no `body`.
-3. The server resolves the ref, from the caller's conversation or from a request already delivered to
-   the caller's seat, so it crosses levels and a successor can relay what its predecessor received.
+3. The server resolves the ref, from the seat's conversations or from a request already delivered to
+   the seat, so it crosses levels and a successor can relay what the person sent to its predecessor
+   and what its predecessor received.
 4. The target reads `[from session <id> · request]`, the words quoted whole and unchanged, then the
    note under its own label. It is never read as the person typing there.
 
@@ -71,9 +74,9 @@ Every refusal delivers and records nothing:
 |---|---|
 | `ref_required`, `request_has_body`, `ref_without_request` | the call is malformed |
 | `wrong_direction` | any other pair of sessions |
-| `ref_not_found` | the ref is in neither place |
+| `ref_not_found` | the ref is in neither place, and every conversation of the seat was read |
 | `not_from_person` | the turn exists and the person did not write it: an opening briefing, another session's or agentistics' message, a notification |
-| `conversation_unreadable` | the harness has no conversation reader (Hermes), or the session has no linked conversation |
+| `conversation_unreadable` | the ref was not found and a conversation of the seat cannot be read: no reader for its harness (Hermes), or no linked conversation |
 | `requests_unavailable` | the record could not be written |
 
 Delivered requests are kept in `~/.agentistics/workstream-requests.json` (mode 0600, carried by

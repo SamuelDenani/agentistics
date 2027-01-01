@@ -121,6 +121,25 @@ describe('the reference', () => {
     expect(out.ok && out.messages[1]!.ref).toBe(refOf('c-coord', 'real pasted words'))
   })
 
+  test('after a hand-off the successor lists what the person wrote to its predecessors, and no other session', async () => {
+    rows[0]!.endedAt = AT
+    rows[0]!.handoffTo = 'coord-b'
+    rows.push({ id: 'coord-b', conversationId: 'c-coord-b', harness: 'claude' })
+    turns['c-coord-b'] = [user('said to the successor', '2026-12-31T12:05:00.000Z')]
+    const out = await listPersonMessages('coord-b', requests())
+    expect(out.ok && out.messages.map(m => m.text)).toEqual([WORDS, 'said to the successor'])
+    const outside = await listPersonMessages('lead', requests())
+    expect(outside.ok && outside.messages).toEqual([])
+  })
+
+  test('a replaced session lists its own conversation, not its successor\'s', async () => {
+    rows[0]!.handoffTo = 'coord-b'
+    rows.push({ id: 'coord-b', conversationId: 'c-coord-b', harness: 'claude' })
+    turns['c-coord-b'] = [user('said to the successor', '2026-12-31T12:05:00.000Z')]
+    const out = await listPersonMessages('coord', requests())
+    expect(out.ok && out.messages.map(m => m.text)).toEqual([WORDS])
+  })
+
   test('a listing of a conversation nothing can read is refused', async () => {
     rows[0]!.harness = 'hermes'
     expect(await listPersonMessages('coord', requests())).toMatchObject({ ok: false, code: 'conversation_unreadable' })
@@ -155,6 +174,15 @@ describe('delivery', () => {
     const out = await send('lead', { to: 'work', ref })
     expect(out).toMatchObject({ ok: true })
     expect((await stored())[1]).toMatchObject({ ref, text: WORDS, from: 'lead', fromRole: 'leader', to: 'work', conversationId: 'c-coord' })
+  })
+
+  test('a replaced coordinator\'s successor relays a message the person sent to the predecessor', async () => {
+    rows[0]!.endedAt = AT
+    rows[0]!.handoffTo = 'coord-b'
+    rows.push({ id: 'coord-b', conversationId: 'c-coord-b', harness: 'claude' })
+    roles['coord-b'] = 'coordinator'
+    expect(await send('coord-b', { to: 'lead', ref: refOf('c-coord', WORDS) })).toMatchObject({ ok: true })
+    expect((await stored())[0]).toMatchObject({ text: WORDS, from: 'coord-b', to: 'lead', conversationId: 'c-coord' })
   })
 
   test('a successor relays what its predecessor received', async () => {
@@ -192,6 +220,27 @@ describe('refusals deliver nothing', () => {
   })
   test('a ref nothing has', async () => expect(await attempt('coord', { to: 'lead', ref: 'om-000000000000000000000000' })).toEqual(nothing('ref_not_found')))
   test('a ref of another session\'s conversation', async () => expect(await attempt('coord', { to: 'lead', ref: refOf('c-other', 'only in the other conversation') })).toEqual(nothing('ref_not_found')))
+
+  test('a session outside the seat, whoever it replaced', async () => {
+    rows[1]!.endedAt = AT
+    rows[1]!.handoffTo = 'lead-b'
+    rows.push({ id: 'lead-b', conversationId: 'c-lead-b', harness: 'claude' })
+    roles['lead-b'] = 'leader'
+    rows[3]!.parentSessionId = 'lead-b'
+    expect(await attempt('lead-b', { to: 'work', ref: refOf('c-coord', WORDS) })).toEqual(nothing('ref_not_found'))
+  })
+  test('a predecessor\'s briefing, relayed by its successor', async () => {
+    rows[0]!.promptOrigin = promptOriginOf({ prompt: WORDS, parentSessionId: 'other', verified: true })
+    rows[0]!.handoffTo = 'coord-b'
+    rows.push({ id: 'coord-b', conversationId: 'c-coord-b', harness: 'claude' })
+    expect(await attempt('coord-b', { to: 'lead', ref: refOf('c-coord', WORDS) })).toEqual(nothing('not_from_person'))
+  })
+  test('a predecessor whose conversation cannot be read', async () => {
+    rows[0]!.harness = 'hermes'
+    rows[0]!.handoffTo = 'coord-b'
+    rows.push({ id: 'coord-b', conversationId: 'c-coord-b', harness: 'claude' })
+    expect(await attempt('coord-b', { to: 'lead', ref: refOf('c-coord', WORDS) })).toEqual(nothing('conversation_unreadable'))
+  })
 
   test('the opening briefing', async () => {
     rows[0]!.promptOrigin = promptOriginOf({ prompt: WORDS, parentSessionId: 'other', verified: true })

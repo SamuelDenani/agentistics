@@ -944,6 +944,11 @@ A session relays a person's message by reference ([workstreams.md](workstreams.m
 server reads the words out of the conversation itself, so the relaying session cannot reword, shorten
 or invent them. It proves where the text was, not who pressed the keys:
 
+- The conversations read are the sender's seat: its own and those of the sessions it replaced, as the
+  registry's hand-off and reopen links record it. A successor therefore reads what the person wrote to
+  its predecessors. The seat is the same one that carries the coordinator and leader roles, so a
+  process that can write the registry can move both.
+
 - **A process typing into a terminal cannot be told from the person.** A transcript records a user
   turn and nothing about its origin. Anything able to type into the session's terminal (another
   process of the same user, a `tmux send-keys`, agentistics' own composer and prompt routes, which

@@ -2263,7 +2263,7 @@ async function handleRequestInner(req: Request, server: Server<WSData>): Promise
       if (answer.status === 504) console.warn(`[sessions] session message to ${String(body.to ?? '')} did not finish in ${SESSION_MESSAGE_DEADLINE_MS} ms`)
       return json(answer.body, answer.status)
     }
-    // The person's latest messages in the CALLING session's own conversation, with the references
+    // The person's latest messages to the CALLING session's seat, with the references
     // `kind=request` takes. The body names no session but the caller's proof, so there is no other to read.
     if (url.pathname === '/api/person-messages' && req.method === 'POST') {
       const body = await req.json().catch(() => ({})) as { session?: { id?: unknown; token?: unknown } }
